@@ -401,9 +401,11 @@
 
   // 主按钮 aria-label：落点（内容/背景）+ 当前默认来源。
   function imageSourceLabel(isBackground) {
-    const source = imageSourceMemory[isBackground ? 'background' : 'content'];
-    if (isBackground) return '添加背景图片（来源：' + IMAGE_SOURCE_NAMES[source] + '）';
-    return '添加图片（来源：' + IMAGE_SOURCE_NAMES[source] + '，也可 Ctrl+V 粘贴）';
+    const layer = isBackground ? 'background' : 'content';
+    const target = isBackground ? '背景层' : '内容层';
+    const source = IMAGE_SOURCE_NAMES[imageSourceMemory[layer]];
+    return '添加图片（落点：' + target + '，来源：' + source +
+      (isBackground ? '' : '，也可 Ctrl+V 粘贴') + '）';
   }
 
   // 分裂按钮弹层共用行为：箭头开合、↑↓ 循环、Esc 归还焦点、Tab/点外部关闭。
@@ -499,9 +501,9 @@
         });
       },
       choose: function (item, done) {
-        if (!L.app || !L.app.setShapeToolKind) return;
-        L.app.setShapeToolKind(item.dataset.kind);
+        if (!L.app || !L.app.startShapeTool) return;
         done();
+        L.app.startShapeTool(item.dataset.kind);
       }
     });
   }
@@ -509,6 +511,47 @@
   ui.imageSourceLabel = imageSourceLabel;
   ui.currentImageSource = function (layer) {
     return imageSourceMemory[layer === 'background' ? 'background' : 'content'];
+  };
+
+  /* ---------- 分裂按钮主图标：以菜单 glyph 为唯一来源 ---------- */
+  // 克隆而非手写第二份 SVG：菜单项就是子工具清单，新增/改名时触发图标自动跟随。
+  const toolIconCache = Object.create(null);
+
+  function cloneMenuGlyph(splitName, attr, key) {
+    if (!key) return null;
+    const cacheKey = splitName + ':' + key;
+    if (toolIconCache[cacheKey]) return toolIconCache[cacheKey].cloneNode(true);
+    const split = document.querySelector('.tool-split[data-split="' + splitName + '"]');
+    const glyph = split && split.querySelector(
+      '.tool-flyout .menu-item[data-' + attr + '="' + key + '"] .glyph svg'
+    );
+    if (!glyph) return null;
+    const master = glyph.cloneNode(true);
+    master.setAttribute('width', '16');
+    master.setAttribute('height', '16');
+    master.setAttribute('aria-hidden', 'true');
+    master.setAttribute('focusable', 'false');
+    toolIconCache[cacheKey] = master;
+    return master.cloneNode(true);
+  }
+
+  function setInsertIcon(buttonId, splitName, attr, key) {
+    const button = document.getElementById(buttonId);
+    if (!button) return;
+    const token = splitName + ':' + key;
+    if (button.getAttribute('data-icon-key') === token) return; // 未变化不重建节点
+    const glyph = cloneMenuGlyph(splitName, attr, key);
+    if (!glyph) return; // glyph 缺失时保留按钮现有图标
+    button.replaceChildren(glyph);
+    button.setAttribute('data-icon-key', token);
+  }
+
+  // 图片图标按当前落点的来源记忆，图形图标按当前类型；两者与标签同帧刷新。
+  ui.syncToolIcons = function () {
+    const layer = currentImageLayer();
+    setInsertIcon('btn-add-image', 'image', 'source', imageSourceMemory[layer]);
+    const kind = L.app && L.app.state && L.app.state.shapeTool ? L.app.state.shapeTool.kind : '';
+    setInsertIcon('btn-add-shape', 'shape', 'kind', kind);
   };
 
   ui.setPanel = function (panel) {

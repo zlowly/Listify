@@ -32,6 +32,7 @@
 
   function setShapeToolKind(kind) {
     if (SHAPE_TOOL_NAMES[kind]) state.shapeTool.kind = kind;
+    updateInsertButtons();
     updateShapeToolButton();
   }
 
@@ -318,19 +319,24 @@ const viewport = {
 
   /* 静态节点（工具条按钮）可直接命令式更新；属性面板里的入口按钮每次重渲染都会重建，
      其按下态必须在渲染期从 state.shapeTool 派生。 */
-  // 统一插入组按钮态：aria-label 随落点声明，被覆盖页选中背景时禁用（aria-disabled 保留点击以给出提示）。
+  // 统一插入组按钮态：aria-label 随落点与当前子工具声明，被覆盖页选中背景时禁用
+  // （aria-disabled 保留点击以给出提示）。标签是唯一写入点，图标/提示随同一次刷新同步。
   function updateInsertButtons() {
     const page = currentPage();
     const resolved = insertTarget(state.selection, state.project, page);
+    const isBackground = resolved.target === 'background';
+    const lockedBackground = state.shapeTool.active && state.shapeTool.target === 'background';
+    const shapeTargetName = lockedBackground ? '背景层' : '内容层';
+    const kindName = SHAPE_TOOL_NAMES[state.shapeTool.kind] || SHAPE_TOOL_NAMES.rect;
     const labels = {
-      'btn-add-text': ['添加文字', '添加背景文字'],
-      'btn-add-shape': ['添加图形（拖拽绘制，单击插入方形，画一次即退出）', '添加背景图形（拖拽绘制，单击插入方形，画一次即退出）']
+      'btn-add-text': isBackground ? '添加背景文字' : '添加文字',
+      'btn-add-shape': '添加图形（落点：' + shapeTargetName + '，类型：' + kindName +
+        '，拖拽绘制，单击插入，画一次即退出）'
     };
     Object.keys(labels).forEach(function (id) {
       const button = document.getElementById(id);
       if (!button) return;
-      const isBackground = resolved.target === 'background';
-      button.setAttribute('aria-label', isBackground ? labels[id][1] : labels[id][0]);
+      button.setAttribute('aria-label', labels[id]);
       button.setAttribute('aria-disabled', resolved.disabled ? 'true' : 'false');
       button.classList.toggle('is-disabled', resolved.disabled);
       button.title = resolved.disabled ? resolved.reason : '';
@@ -338,25 +344,25 @@ const viewport = {
     // 添加图片：标签来自 ui 的来源记忆（落点 + 上次来源）。
     const imageButton = document.getElementById('btn-add-image');
     if (imageButton) {
-      const isBackground = resolved.target === 'background';
       imageButton.setAttribute('aria-label', ui.imageSourceLabel(isBackground));
       imageButton.setAttribute('aria-disabled', resolved.disabled ? 'true' : 'false');
       imageButton.classList.toggle('is-disabled', resolved.disabled);
       imageButton.title = resolved.disabled ? resolved.reason : '';
     }
+    if (ui.syncToolIcons) ui.syncToolIcons();
   }
 
   function updateShapeToolButton() {
-    // 落点在工具激活时锁定：单按钮，按下态即表示工具激活。
+    // 落点在工具激活时锁定：单按钮，按下态即表示工具激活；文案统一由 updateInsertButtons 写。
     const button = document.getElementById('btn-add-shape');
     const active = state.shapeTool.active;
     if (button) {
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
       button.classList.toggle('is-active', active);
-      button.setAttribute('aria-label', '添加图形（' + SHAPE_TOOL_NAMES[state.shapeTool.kind] + '，拖拽绘制，画一次即退出）');
     }
     const pane = document.getElementById('canvas-pane');
     if (pane) pane.classList.toggle('shape-tool-active', active);
+    if (ui.syncToolIcons) ui.syncToolIcons();
   }
 
   function exitShapeTool() {
@@ -368,20 +374,15 @@ const viewport = {
     if (ctx.chrome) ctx.chrome.refreshHoverCursor();
   }
 
-  function toggleShapeTool() {
+  // 确保图形工具以当前类型激活；已在本页激活时直接返回，不退出也不重新锁定落点。
+  function activateShapeTool() {
     const page = currentPage();
     if (!page) return;
-    if (state.shapeTool.active && state.shapeTool.pageId === page.id) {
-      exitShapeTool();
-      ui.renderAll();
-      return;
-    }
+    if (state.shapeTool.active && state.shapeTool.pageId === page.id) return;
     const resolved = insertTarget(state.selection, state.project, page);
-    if (resolved.target === 'background') {
-      if (resolved.disabled) {
-        ui.toast(resolved.reason);
-        return;
-      }
+    if (resolved.target === 'background' && resolved.disabled) {
+      ui.toast(resolved.reason);
+      return;
     }
     state.shapeTool.active = true;
     state.shapeTool.target = resolved.target;
@@ -393,6 +394,25 @@ const viewport = {
     ui.toast(resolved.target === 'background'
       ? '图形工具：拖拽或单击，把图形添加到背景层；画一次即退出，Esc 取消。'
       : '图形工具：拖拽或单击，把图形添加到内容层；画一次即退出，Esc 取消。');
+  }
+
+  function toggleShapeTool() {
+    const page = currentPage();
+    if (!page) return;
+    if (state.shapeTool.active && state.shapeTool.pageId === page.id) {
+      exitShapeTool();
+      ui.renderAll();
+      return;
+    }
+    activateShapeTool();
+  }
+
+  // 菜单选择即准备绘制：先落类型，再走与主按钮相同的激活路径。
+  function startShapeTool(kind) {
+    if (!SHAPE_TOOL_NAMES[kind]) return;
+    state.shapeTool.kind = kind;
+    updateInsertButtons();
+    activateShapeTool();
   }
 
   function selectPage() {
@@ -1490,6 +1510,7 @@ const viewport = {
     handlePastedImages: handlePastedImages,
     insertFreeImageAsset: insertFreeImageAsset,
     toggleShapeTool: toggleShapeTool,
+    startShapeTool: startShapeTool,
     exitShapeTool: exitShapeTool,
     moveLayer: moveLayer,
     deleteSelection: deleteSelection,
@@ -1571,6 +1592,7 @@ const viewport = {
     handlePastedImages: handlePastedImages,
     insertFreeImageAsset: insertFreeImageAsset,
     toggleShapeTool: toggleShapeTool,
+    startShapeTool: startShapeTool,
     exitShapeTool: exitShapeTool,
     setImageKeepRatio: setImageKeepRatio,
     setElementField: setElementField,
