@@ -623,7 +623,8 @@ function shapeElement(overrides) {
     width: 240,
     height: 160,
     rotation: 15,
-    shape: 'diamond',
+    shape: 'rect',
+    angle: 120,
     mode: 'stroke',
     color: '#123456',
     radius: -18,
@@ -656,6 +657,10 @@ test('validateProject：v5 拒绝未知背景条目 kind 与非法图形枚举',
   const badShape = validRaw();
   badShape.pages[0].elements.push(shapeElement({ shape: 'ellipse' }));
   assert.equal(errorsOf(badShape).ok, false);
+
+  const legacyDiamond = validRaw();
+  legacyDiamond.pages[0].elements.push(shapeElement({ shape: 'diamond' }));
+  assert.equal(errorsOf(legacyDiamond).ok, false);
 
   const badMode = validRaw();
   badMode.pages[0].elements.push(shapeElement({ mode: 'glow' }));
@@ -700,7 +705,7 @@ test('buildProject：v5 图形字段往返一致（含负圆角）', async funct
   const serialized = structure.pages[0].elements.find(function (item) { return item.type === 'shape'; });
   const serializedBackground = structure.pages[0].background.items.find(function (item) { return item.kind === 'shape'; });
   [serialized, serializedBackground].forEach(function (item) {
-    ['shape', 'mode', 'color', 'radius', 'strokeWidth', 'rotation',
+    ['shape', 'angle', 'mode', 'color', 'radius', 'strokeWidth', 'rotation',
       'opacity', 'blur', 'brightness', 'hue', 'fadeMode', 'fadeAngle',
       'fadePosition', 'fadeWidth', 'fadeTop', 'fadeBottom'].forEach(function (key) {
       assert.equal(item[key], source[key], key + ' 应往返一致');
@@ -708,6 +713,25 @@ test('buildProject：v5 图形字段往返一致（含负圆角）', async funct
     assert.equal(item.radius, -18);
   });
   assert.equal(Object.prototype.hasOwnProperty.call(structure.pages[0].background, 'images'), false);
+});
+
+test('buildProject：v5 图形缺少 angle 时默认 90', async function () {
+  const raw = validRaw();
+  raw.assets = [];
+  raw.pages[0].elements.push(shapeElement({ angle: undefined }));
+  const built = await io.buildProject(raw);
+  const structure = plain(io.serializeProjectStructure(built.project));
+  const item = structure.pages[0].elements.find(function (entry) { return entry.type === 'shape'; });
+  assert.equal(item.angle, 90);
+});
+
+test('validateProject：v5 拒绝超出可达范围的内角', function () {
+  [10, 170].forEach(function (angle) {
+    const raw = validRaw();
+    raw.assets = [];
+    raw.pages[0].elements.push(shapeElement({ angle: angle }));
+    assert.equal(errorsOf(raw).ok, false, '内角 ' + angle + ' 应被拒绝');
+  });
 });
 
 test('buildProject：v5 circle/line 往返一致，taper 仅 line 写入', async function () {

@@ -2,7 +2,7 @@
   'use strict';
 
   /*
-   * 图形几何（方形 / 菱形）的纯逻辑实现。
+   * 图形几何（方形 / 圆形 / 直线）的纯逻辑实现。
    *
    * 这一层不接触 DOM、canvas、存储与 L.app：渲染、校验、项目读写与 Node
    * 回归测试都复用同一份默认值、角度换算、圆角/边框上限和命中判断。
@@ -12,12 +12,13 @@
   const L = window.Listify = window.Listify || {};
   const EPSILON = 1e-9;
 
-  const SHAPE_KINDS = ['rect', 'diamond', 'circle', 'line'];
+  const SHAPE_KINDS = ['rect', 'circle', 'line'];
   const SHAPE_MODES = ['fill', 'stroke'];
   const DEFAULT_SHAPE = {
     shape: 'rect',
     mode: 'fill',
     color: '#333333',
+    angle: 90,
     radius: 0,
     strokeWidth: 8,
     taper: 0,
@@ -55,6 +56,7 @@
       color: typeof source.color === 'string' && source.color ? source.color : DEFAULT_SHAPE.color,
       width: size.width,
       height: size.height,
+      angle: kind === 'rect' ? clampQuadAngle(size.width, size.height, source.angle) : 90,
       radius: kind === 'line' ? 0 : finite(source.radius, 0),
       strokeWidth: finite(source.strokeWidth, DEFAULT_SHAPE.strokeWidth),
       taper: line ? Math.max(0, finite(source.taper, 0)) : 0
@@ -63,6 +65,14 @@
 
   function shapeBase() {
     return Object.assign({}, DEFAULT_SHAPE);
+  }
+
+  // 显示名称按几何而非类型：方形在非 90° 时就是平行四边形。
+  function displayName(shape) {
+    const value = normalizeShape(shape);
+    if (value.shape === 'circle') return '圆形';
+    if (value.shape === 'line') return '直线';
+    return Math.round(value.angle) === 90 ? '方形' : '平行四边形';
   }
 
   function createShapeElement(x, y, width, height) {
@@ -91,48 +101,69 @@
     });
   }
 
-  /* ---------- 菱形角度 ---------- */
+  /* ---------- 平行四边形内角 ---------- */
 
-  // 菱形外接框两条对角线就是 width/height；两个锐角中的一个是内夹角。
-  function diamondAngle(width, height) {
+  const RADIANS = Math.PI / 180;
+
+  // 可达内角：水平边至少 1px。角度取外接框左上顶点的内角。
+  function quadAngleRange(width, height) {
     const w = Math.max(1, finite(width, 1));
     const h = Math.max(1, finite(height, 1));
-    return 2 * Math.atan(Math.min(w, h) / Math.max(w, h)) * 180 / Math.PI;
+    const maxOffset = Math.max(0, w - 1);
+    if (maxOffset <= 0) return { min: 90, max: 90 };
+    const edge = Math.atan2(h, maxOffset) / RADIANS;
+    return { min: edge, max: 180 - edge };
   }
 
-  // 保留长边、按角度反推短边。0° 使用 1px 的最小几何，避免退化成零面积。
-  function diamondSizeFromAngle(width, height, angle) {
-    const w = Math.max(1, finite(width, 240));
-    const h = Math.max(1, finite(height, 240));
-    const degrees = L.model.clamp(finite(angle, 90), 0, 90);
-    const long = Math.max(w, h);
-    const short = Math.max(1, long * Math.tan(degrees * Math.PI / 360));
-    if (w >= h) return { width: long, height: short };
-    return { width: short, height: long };
+  function clampQuadAngle(width, height, angle) {
+    const range = quadAngleRange(width, height);
+    return L.model.clamp(finite(angle, 90), range.min, range.max);
+  }
+
+  // 水平偏移量：90° 为 0；小于 90° 左倾，大于 90° 右倾。
+  function quadOffset(width, height, angle) {
+    const w = Math.max(1, finite(width, 1));
+    const h = Math.max(1, finite(height, 1));
+    const phi = clampQuadAngle(w, h, angle);
+    if (Math.abs(phi - 90) < 1e-7) return { angle: 90, offset: 0, lean: 'none' };
+    const cotangent = 1 / Math.tan(phi * RADIANS);
+    const offset = Math.min(Math.max(0, w - 1), Math.abs(h * cotangent));
+    return { angle: phi, offset: offset, lean: phi < 90 ? 'left' : 'right' };
+  }
+
+  // 水平边 a、斜边 b 与夹角；圆角/边框上限与命中复用。
+  function quadSides(width, height, angle) {
+    const w = Math.max(1, finite(width, 1));
+    const h = Math.max(1, finite(height, 1));
+    const result = quadOffset(w, h, angle);
+    return {
+      angle: result.angle,
+      offset: result.offset,
+      lean: result.lean,
+      a: Math.max(1, w - result.offset),
+      b: Math.hypot(result.offset, h)
+    };
   }
 
   /* ---------- 圆角与边框上限 ---------- */
 
-  // 正圆角 / 边框厚度上限：内切圆半径；直线以线长一半为上限。
+  // 正圆角 / 边框厚度上限：最大内切圆半径；直线以线长一半为上限。
   function shapeInradius(shape) {
     const value = normalizeShape(shape);
-    if (value.shape === 'diamond') {
-      const halfDiagonal = Math.hypot(value.width / 2, value.height / 2);
-      return value.width * value.height / (4 * halfDiagonal);
-    }
-    if (value.shape === 'line') {
-      return value.width / 2;
-    }
-    return Math.min(value.width, value.height) / 2;
+    if (value.shape === 'line') return value.width / 2;
+    if (value.shape === 'circle') return Math.min(value.width, value.height) / 2;
+    const sides = quadSides(value.width, value.height, value.angle);
+    return Math.sin(sides.angle * RADIANS) * Math.min(sides.a, sides.b) / 2;
   }
 
   // 负圆角上限：每个角最多切到相邻边的中点。
   function shapeConcaveLimit(shape) {
     const value = normalizeShape(shape);
-    if (value.shape === 'diamond') {
-      return Math.hypot(value.width / 2, value.height / 2) / 2;
+    if (value.shape === 'line' || value.shape === 'circle') {
+      return Math.min(value.width, value.height) / 2;
     }
-    return Math.min(value.width, value.height) / 2;
+    const sides = quadSides(value.width, value.height, value.angle);
+    return Math.min(sides.a, sides.b) / 2;
   }
 
   function clampShape(shape) {
@@ -141,6 +172,11 @@
     shape.mode = SHAPE_MODES.indexOf(shape.mode) >= 0 ? shape.mode : 'fill';
     shape.width = Math.max(1, finite(shape.width, 240));
     shape.height = Math.max(1, finite(shape.height, 240));
+    if (shape.shape === 'rect') {
+      shape.angle = clampQuadAngle(shape.width, shape.height, shape.angle);
+    } else {
+      shape.angle = 90;
+    }
     if (typeof shape.color !== 'string' || !shape.color) shape.color = DEFAULT_SHAPE.color;
     if (shape.shape === 'line') {
       // 直线没有圆角语义：切换或归一时强制为 0。
@@ -176,19 +212,23 @@
   function basePolygon(shape) {
     const w = shape.width;
     const h = shape.height;
-    if (shape.shape === 'diamond') {
+    const quad = quadOffset(w, h, shape.angle);
+    const offset = quad.offset;
+    const hw = w / 2;
+    const hh = h / 2;
+    if (quad.lean === 'left') {
       return [
-        { x: 0, y: -h / 2 },
-        { x: w / 2, y: 0 },
-        { x: 0, y: h / 2 },
-        { x: -w / 2, y: 0 }
+        { x: -hw, y: -hh },
+        { x: hw - offset, y: -hh },
+        { x: hw, y: hh },
+        { x: offset - hw, y: hh }
       ];
     }
     return [
-      { x: -w / 2, y: -h / 2 },
-      { x: w / 2, y: -h / 2 },
-      { x: w / 2, y: h / 2 },
-      { x: -w / 2, y: h / 2 }
+      { x: offset - hw, y: -hh },
+      { x: hw, y: -hh },
+      { x: hw - offset, y: hh },
+      { x: -hw, y: hh }
     ];
   }
 
@@ -471,8 +511,11 @@
     DEFAULT_SHAPE: DEFAULT_SHAPE,
     createShapeElement: createShapeElement,
     createBackgroundShape: createBackgroundShape,
-    diamondAngle: diamondAngle,
-    diamondSizeFromAngle: diamondSizeFromAngle,
+    displayName: displayName,
+    quadAngleRange: quadAngleRange,
+    clampQuadAngle: clampQuadAngle,
+    quadOffset: quadOffset,
+    quadSides: quadSides,
     shapeInradius: shapeInradius,
     shapeConcaveLimit: shapeConcaveLimit,
     clampShape: clampShape,

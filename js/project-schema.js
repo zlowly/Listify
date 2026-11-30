@@ -157,6 +157,13 @@
         !isFiniteNumber(item.height) || item.height <= 0) {
       fail(label + '的尺寸无效。');
     } else if (L.shape.SHAPE_KINDS.indexOf(shape) >= 0) {
+      if (shape === 'rect' && item.angle != null) {
+        const range = L.shape.quadAngleRange(item.width, item.height);
+        if (!isFiniteNumber(item.angle) ||
+            item.angle < range.min - 1e-6 || item.angle > range.max + 1e-6) {
+          fail(label + '的内角超出范围。');
+        }
+      }
       const inradius = L.shape.shapeInradius(item);
       const concave = L.shape.shapeConcaveLimit(item);
       if (!isFiniteNumber(item.radius) || item.radius < -concave || item.radius > inradius) {
@@ -534,6 +541,7 @@
     if (source.id) shape.id = source.id;
     shape.rotation = Number(source.rotation) || 0;
     shape.shape = source.shape;
+    shape.angle = source.angle;
     shape.mode = source.mode;
     shape.color = source.color;
     shape.radius = source.radius == null ? 0 : source.radius;

@@ -929,10 +929,10 @@ const viewport = {
     renderer.paintBackgroundPreviews(ui.els.propertyPanel);
   }
 
-  const SHAPE_FIELDS = ['x', 'y', 'width', 'height', 'rotation', 'opacity', 'blur',
+  const SHAPE_FIELDS = ['x', 'y', 'width', 'height', 'rotation', 'angle', 'opacity', 'blur',
     'brightness', 'hue', 'fadeMode', 'fadeAngle',
     'fadePosition', 'fadeWidth', 'fadeTop', 'fadeBottom',
-    'shape', 'mode', 'color', 'radius', 'strokeWidth', 'taper'];
+    'mode', 'color', 'radius', 'strokeWidth', 'taper'];
 
   function shapeEditTarget() {
     const element = selectedElement();
@@ -958,14 +958,6 @@ const viewport = {
     shapeChanged(target.background);
   }
 
-  function setShapeKind(kind) {
-    const target = shapeEditTarget();
-    if (!target || shape.SHAPE_KINDS.indexOf(kind) === -1) return;
-    target.item.shape = kind;
-    shape.clampShape(target.item);
-    shapeChanged(target.background);
-  }
-
   // 直线属性面板的 长度/角度 输入：框随方向 —— 长度即框宽，角度即旋转，框中心锚定。
   function setLineShapeGeometry(length, angleDeg) {
     const target = shapeEditTarget();
@@ -979,17 +971,6 @@ const viewport = {
     item.x = centerX - item.width / 2;
     item.y = centerY - item.height / 2;
     shape.clampShape(item);
-    shapeChanged(target.background);
-  }
-
-  // 菱形内夹角只由外接框宽高推导；输入角度时保留长边，改短边。
-  function setShapeAngle(angle) {
-    const target = shapeEditTarget();
-    if (!target || target.item.shape !== 'diamond') return;
-    const size = shape.diamondSizeFromAngle(target.item.width, target.item.height, angle);
-    target.item.width = size.width;
-    target.item.height = size.height;
-    shape.clampShape(target.item);
     shapeChanged(target.background);
   }
 
@@ -1491,9 +1472,7 @@ const viewport = {
     setBackgroundImageVisibleSize: setBackgroundImageVisibleSize,
     setElementStyleField: setElementStyleField,
     setShapeField: setShapeField,
-    setShapeKind: setShapeKind,
     setLineShapeGeometry: setLineShapeGeometry,
-    setShapeAngle: setShapeAngle,
     setBackgroundColor: setBackgroundColor,
     setBackgroundImageField: setBackgroundImageField,
     addText: addText,
@@ -1606,8 +1585,6 @@ const viewport = {
     setBackgroundImageVisibleSize: setBackgroundImageVisibleSize,
     setElementStyleField: setElementStyleField,
     setShapeField: setShapeField,
-    setShapeKind: setShapeKind,
-    setShapeAngle: setShapeAngle,
     setBackgroundColor: setBackgroundColor,
     setBackgroundImageField: setBackgroundImageField,
     setGlobalBackgroundPage: ctx.backgrounds.setGlobalBackgroundPage,

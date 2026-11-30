@@ -715,13 +715,26 @@
 
   // 迷你图形只表达形状、填充方式与颜色；不透明度收敛到可辨认下限。
   function layerShapeMark(item) {
-    const kind = item.shape === 'diamond' ? 'diamond' : 'rect';
+    const kind = item.shape === 'circle' ? 'circle' : (item.shape === 'line' ? 'line' : 'rect');
     const mode = item.mode === 'stroke' ? 'stroke' : 'fill';
     const color = typeof item.color === 'string' && item.color ? item.color : '#333333';
     const opacity = Number(item.opacity);
     const alpha = Number.isFinite(opacity) ? Math.min(1, Math.max(0.35, opacity)) : 1;
-    return '<span class="layer-shape is-' + kind + ' is-' + mode + '" style="--shape-color:' +
-      esc(color) + ';opacity:' + alpha + '"></span>';
+    const angle = item.angle == null ? 90 : Number(item.angle);
+    const skew = kind === 'rect' && Number.isFinite(angle)
+      ? Math.max(-35, Math.min(35, 90 - angle))
+      : 0;
+    const lineHeight = kind === 'line'
+      ? Math.min(6, Math.max(1, Number(item.strokeWidth) || 1))
+      : 0;
+    const rotation = kind === 'line' ? (Number(item.rotation) || 0) : 0;
+    const extra = kind === 'rect'
+      ? '--shape-skew:' + skew + 'deg;'
+      : (kind === 'line'
+        ? '--shape-line-height:' + lineHeight + 'px;--shape-rotation:' + rotation + 'deg;'
+        : '');
+    return '<span class="layer-shape is-' + kind + (kind === 'line' ? '' : ' is-' + mode) +
+      '" style="--shape-color:' + esc(color) + ';' + extra + 'opacity:' + alpha + '"></span>';
   }
 
   ui.renderLayerPanel = function () {
@@ -771,7 +784,7 @@
         }
       } else if (element.type === 'shape') {
         icon = layerShapeMark(element);
-        name = '图形 · ' + (element.shape === 'diamond' ? '菱形' : '方形');
+        name = '图形 · ' + L.shape.displayName(element);
         sub = '自由图形';
       }
       const label = name + (imageNumber ? ' ' + imageNumber : '');
@@ -833,7 +846,7 @@
         const name = isText
           ? '文字'
           : (isShape
-            ? '图形 · ' + (item.shape === 'diamond' ? '菱形' : '方形')
+            ? '图形 · ' + L.shape.displayName(item)
             : '图片');
         const number = (isShape || isText) ? 0 : (bgNumbers.get(item.id) || 0);
         const label = name + (number ? ' ' + number : '');
@@ -971,7 +984,9 @@
     if (selection.type === 'backgroundImage') label = '背景图片';
     if (selection.type === 'backgroundItem') {
       const item = L.app.selectedBackgroundItem ? L.app.selectedBackgroundItem() : null;
-      label = item && item.kind === 'shape' ? '图形' : '背景图片';
+      label = item && item.kind === 'shape'
+        ? '图形 · ' + L.shape.displayName(item)
+        : '背景图片';
     }
     if (selection.type === 'element') {
       const found = page ? page.elements.find(function (element) { return element.id === selection.id; }) : null;
@@ -979,7 +994,7 @@
         if (found.type === 'category') label = '分类 · ' + found.category;
         if (found.type === 'text') label = '文字';
         if (found.type === 'image') label = '图片';
-        if (found.type === 'shape') label = '图形';
+        if (found.type === 'shape') label = '图形 · ' + L.shape.displayName(found);
       } else {
         label = '元素';
       }

@@ -56,7 +56,7 @@
     };
   }
 
-  const SHAPE_KINDS = ['rect', 'diamond', 'circle', 'line'];
+  const SHAPE_KINDS = ['rect', 'circle', 'line'];
 
   function serializeShape(shape, identity) {
     const fade = L.model.fadeValues(shape);
@@ -69,6 +69,9 @@
       height: shape.height,
       rotation: Number(shape.rotation) || 0,
       shape: kind,
+      angle: kind === 'rect'
+        ? (Number.isFinite(Number(shape.angle)) ? Number(shape.angle) : 90)
+        : undefined,
       mode: shape.mode === 'stroke' ? 'stroke' : 'fill',
       color: shape.color || L.shape.DEFAULT_SHAPE.color,
       radius: Number(shape.radius) || 0,
@@ -403,6 +406,7 @@
                 height: element.height,
                 rotation: lineGeom ? lineGeom.rotation : (L.projectSchema.isFiniteNumber(element.rotation) ? element.rotation : 0),
                 shape: shapeKind,
+                angle: element.angle,
                 mode: element.mode === 'stroke' ? 'stroke' : 'fill',
                 color: typeof element.color === 'string' ? element.color : L.shape.DEFAULT_SHAPE.color,
                 radius: L.projectSchema.isFiniteNumber(element.radius) ? element.radius : 0,
