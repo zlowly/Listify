@@ -97,7 +97,7 @@ Listify/
 ├── presets/            # 预置素材（6 个分类目录）、manifest.json 配置与 SOURCES.md
 ├── scripts/            # 开发期脚本：预置打包与自产素材生成（见 scripts/README.md）
 ├── samples/            # 示例歌单与测试素材
-├── docs/               # 需求规范与评审文档
+├── docs/               # 需求规范
 ├── openspec/           # 能力规范（specs）与已归档变更
 ├── DESIGN.md           # 设计系统与视觉规范
 ├── PRODUCT.md          # 产品定位、用户与约束
