@@ -1212,52 +1212,58 @@
     bind('prop-bgtext-delete', 'click', function () { L.app.deleteSelection(); });
   }
 
-  /* 方形与菱形共用外接框；菱形内夹角由宽高推导，不单独持久化 */
+  /* 按类型渲染图形字段；类型在创建时确定，这里不提供切换控件。 */
   function renderShapeProperties(item, options) {
     const background = !!(options && options.background);
     const page = options && options.page;
     const project = L.app.state.project;
-    const isDiamond = item.shape === 'diamond';
-    const isLine = item.shape === 'line';
+    const kind = item.shape === 'circle' ? 'circle' : (item.shape === 'line' ? 'line' : 'rect');
+    const isRect = kind === 'rect';
+    const isLine = kind === 'line';
     const lineLength = Math.max(1, item.width);
     const lineAngle = item.rotation || 0;
-    const shapeNames = { rect: '方形', diamond: '菱形', circle: '圆形', line: '直线' };
+    const name = shape.displayName(item);
+    const range = shape.quadAngleRange(item.width, item.height);
     const inradius = Math.max(0, shape.shapeInradius(item));
     const concave = Math.max(0, shape.shapeConcaveLimit(item));
-    const angle = Math.round(shape.diamondAngle(item.width, item.height));
+    const angle = Math.round(item.angle == null ? 90 : item.angle);
     const isSource = background && page && project.globalBackgroundPageId === page.id;
     const info = background
       ? propGroup('info', '背景图形',
           '<p class="hint">所属背景：第 ' + pageNumber(project, page) + ' 页' +
             (isSource ? '（全局来源，修改会影响所有页面）' : '') + '</p>')
       : propGroup('info', '自由图形',
-          '<p class="hint">' + (shapeNames[item.shape] || '方形') +
+          '<p class="hint">' + name +
           (isLine ? '，拖拽端点手柄调整长度与方向。' : '，缩放时宽高可独立调整。') + '</p>');
     const geometry =
-      field('形状', selectInput('prop-shape-kind', [
-        { value: 'rect', label: '方形' },
-        { value: 'diamond', label: '菱形' },
-        { value: 'circle', label: '圆形' },
-        { value: 'line', label: '直线' }
-      ], item.shape || 'rect')) +
-      (isDiamond
-        ? fieldHelp('内夹角', numberInput('prop-shape-angle', angle, 0, 90, 1, false, 5) + '<span class="unit">°</span>',
-            '菱形锐角。调整角度会保留外接框长边、改变短边；输入 0–90。')
+      (isRect
+        ? fieldHelp('内角',
+            numberInput('prop-shape-angle', angle, Math.ceil(range.min), Math.floor(range.max), 1, false, 5) +
+              '<span class="unit">°</span>',
+            '90° 为方形；小于 90° 向左倾，大于 90° 向右倾。当前宽高下可用范围 ' +
+              Math.ceil(range.min) + '–' + Math.floor(range.max) + '°。')
         : '') +
-      field('填充方式', selectInput('prop-shape-mode', [
-        { value: 'fill', label: '实心' },
-        { value: 'stroke', label: '边框' }
-      ], item.mode || 'fill')) +
+      (!isLine
+        ? field('填充方式', selectInput('prop-shape-mode', [
+            { value: 'fill', label: '实心' },
+            { value: 'stroke', label: '边框' }
+          ], item.mode || 'fill'))
+        : '') +
       field('颜色', colorInput('prop-shape-color', item.color || shape.DEFAULT_SHAPE.color, false)) +
       (isLine
         ? fieldHelp('两端渐尖', numberInput('prop-shape-taper', Math.round(item.taper || 0), 0, 9999, 1, false, 5) +
             '<span class="unit">px</span>', '线段两端各从该距离开始逐渐变尖，0 则保持恒定线粗。')
-        : fieldHelp('圆角', numberInput('prop-shape-radius', Math.round(item.radius || 0), -Math.ceil(concave), Math.floor(inradius), 1, false, 5) +
-            '<span class="unit">px</span>', '0 为直角，正数外凸，负数内凹；上限随形状与尺寸变化。')) +
-      (item.mode === 'stroke' || isLine
-        ? fieldHelp('边框厚度', numberInput('prop-shape-stroke', Math.round(item.strokeWidth || 0), 0, Math.floor(inradius), 1, false, 5) +
-            '<span class="unit">px</span>', isLine ? '线段的粗细。' : '边框绘制在图形内侧，可见厚度即此值。')
-        : '');
+        : (isRect
+          ? fieldHelp('圆角', numberInput('prop-shape-radius', Math.round(item.radius || 0), -Math.ceil(concave), Math.floor(inradius), 1, false, 5) +
+              '<span class="unit">px</span>', '0 为直角，正数外凸，负数内凹；上限随形状与尺寸变化。')
+          : '')) +
+      (isLine
+        ? fieldHelp('线粗', numberInput('prop-shape-stroke', Math.round(item.strokeWidth || 0), 0, Math.floor(inradius), 1, false, 5) +
+            '<span class="unit">px</span>', '线段的粗细。')
+        : (item.mode === 'stroke'
+          ? fieldHelp('边框厚度', numberInput('prop-shape-stroke', Math.round(item.strokeWidth || 0), 0, Math.floor(inradius), 1, false, 5) +
+              '<span class="unit">px</span>', '边框绘制在图形内侧，可见厚度即此值。')
+          : ''));
     const layout =
       fieldPair(
         '位置 X', numberInput('prop-shape-x', Math.round(item.x), -20000, 20000, 1, false, 10),
@@ -1284,12 +1290,9 @@
         { right: advancedToggle(model.hasImageEffects(item)) }) +
       propGroup('actions', '', '<button id="prop-delete-block" class="btn btn-danger btn-sm">删除图形</button>', { plain: true });
 
-    bind('prop-shape-kind', 'change', function () {
-      L.app.setShapeKind(valueOf('prop-shape-kind'));
-      ui.renderAll();
-    });
     bind('prop-shape-angle', 'change', function () {
-      L.app.setShapeAngle(Number(valueOf('prop-shape-angle')) || 0);
+      const value = Number(valueOf('prop-shape-angle'));
+      L.app.setShapeField('angle', Number.isFinite(value) ? value : 90);
       ui.renderAll();
     });
     bind('prop-shape-mode', 'change', function () {

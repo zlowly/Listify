@@ -431,11 +431,17 @@ button { cursor: pointer; }
   background: var(--shape-color);
   box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
 }
-.layer-icon .layer-shape.is-diamond { transform: rotate(45deg); border-radius: 1px; }
+.layer-icon .layer-shape.is-rect { transform: skewX(var(--shape-skew, 0deg)); }
 .layer-icon .layer-shape.is-stroke {
   background: transparent;
   border: 2px solid var(--shape-color);
   box-shadow: none;
+}
+.layer-icon .layer-shape.is-circle { border-radius: 50%; }
+.layer-icon .layer-shape.is-line {
+  height: var(--shape-line-height, 2px);
+  border-radius: 1px;
+  transform: rotate(var(--shape-rotation, 0deg));
 }
 .layer-sub { color: var(--muted); font-size: 10px; }
 .layer-bg-row { background: #fbfcfd; }

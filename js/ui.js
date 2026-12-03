@@ -401,9 +401,11 @@
 
   // 主按钮 aria-label：落点（内容/背景）+ 当前默认来源。
   function imageSourceLabel(isBackground) {
-    const source = imageSourceMemory[isBackground ? 'background' : 'content'];
-    if (isBackground) return '添加背景图片（来源：' + IMAGE_SOURCE_NAMES[source] + '）';
-    return '添加图片（来源：' + IMAGE_SOURCE_NAMES[source] + '，也可 Ctrl+V 粘贴）';
+    const layer = isBackground ? 'background' : 'content';
+    const target = isBackground ? '背景层' : '内容层';
+    const source = IMAGE_SOURCE_NAMES[imageSourceMemory[layer]];
+    return '添加图片（落点：' + target + '，来源：' + source +
+      (isBackground ? '' : '，也可 Ctrl+V 粘贴') + '）';
   }
 
   // 分裂按钮弹层共用行为：箭头开合、↑↓ 循环、Esc 归还焦点、Tab/点外部关闭。
@@ -499,9 +501,9 @@
         });
       },
       choose: function (item, done) {
-        if (!L.app || !L.app.setShapeToolKind) return;
-        L.app.setShapeToolKind(item.dataset.kind);
+        if (!L.app || !L.app.startShapeTool) return;
         done();
+        L.app.startShapeTool(item.dataset.kind);
       }
     });
   }
@@ -509,6 +511,47 @@
   ui.imageSourceLabel = imageSourceLabel;
   ui.currentImageSource = function (layer) {
     return imageSourceMemory[layer === 'background' ? 'background' : 'content'];
+  };
+
+  /* ---------- 分裂按钮主图标：以菜单 glyph 为唯一来源 ---------- */
+  // 克隆而非手写第二份 SVG：菜单项就是子工具清单，新增/改名时触发图标自动跟随。
+  const toolIconCache = Object.create(null);
+
+  function cloneMenuGlyph(splitName, attr, key) {
+    if (!key) return null;
+    const cacheKey = splitName + ':' + key;
+    if (toolIconCache[cacheKey]) return toolIconCache[cacheKey].cloneNode(true);
+    const split = document.querySelector('.tool-split[data-split="' + splitName + '"]');
+    const glyph = split && split.querySelector(
+      '.tool-flyout .menu-item[data-' + attr + '="' + key + '"] .glyph svg'
+    );
+    if (!glyph) return null;
+    const master = glyph.cloneNode(true);
+    master.setAttribute('width', '16');
+    master.setAttribute('height', '16');
+    master.setAttribute('aria-hidden', 'true');
+    master.setAttribute('focusable', 'false');
+    toolIconCache[cacheKey] = master;
+    return master.cloneNode(true);
+  }
+
+  function setInsertIcon(buttonId, splitName, attr, key) {
+    const button = document.getElementById(buttonId);
+    if (!button) return;
+    const token = splitName + ':' + key;
+    if (button.getAttribute('data-icon-key') === token) return; // 未变化不重建节点
+    const glyph = cloneMenuGlyph(splitName, attr, key);
+    if (!glyph) return; // glyph 缺失时保留按钮现有图标
+    button.replaceChildren(glyph);
+    button.setAttribute('data-icon-key', token);
+  }
+
+  // 图片图标按当前落点的来源记忆，图形图标按当前类型；两者与标签同帧刷新。
+  ui.syncToolIcons = function () {
+    const layer = currentImageLayer();
+    setInsertIcon('btn-add-image', 'image', 'source', imageSourceMemory[layer]);
+    const kind = L.app && L.app.state && L.app.state.shapeTool ? L.app.state.shapeTool.kind : '';
+    setInsertIcon('btn-add-shape', 'shape', 'kind', kind);
   };
 
   ui.setPanel = function (panel) {
@@ -672,13 +715,26 @@
 
   // 迷你图形只表达形状、填充方式与颜色；不透明度收敛到可辨认下限。
   function layerShapeMark(item) {
-    const kind = item.shape === 'diamond' ? 'diamond' : 'rect';
+    const kind = item.shape === 'circle' ? 'circle' : (item.shape === 'line' ? 'line' : 'rect');
     const mode = item.mode === 'stroke' ? 'stroke' : 'fill';
     const color = typeof item.color === 'string' && item.color ? item.color : '#333333';
     const opacity = Number(item.opacity);
     const alpha = Number.isFinite(opacity) ? Math.min(1, Math.max(0.35, opacity)) : 1;
-    return '<span class="layer-shape is-' + kind + ' is-' + mode + '" style="--shape-color:' +
-      esc(color) + ';opacity:' + alpha + '"></span>';
+    const angle = item.angle == null ? 90 : Number(item.angle);
+    const skew = kind === 'rect' && Number.isFinite(angle)
+      ? Math.max(-35, Math.min(35, 90 - angle))
+      : 0;
+    const lineHeight = kind === 'line'
+      ? Math.min(6, Math.max(1, Number(item.strokeWidth) || 1))
+      : 0;
+    const rotation = kind === 'line' ? (Number(item.rotation) || 0) : 0;
+    const extra = kind === 'rect'
+      ? '--shape-skew:' + skew + 'deg;'
+      : (kind === 'line'
+        ? '--shape-line-height:' + lineHeight + 'px;--shape-rotation:' + rotation + 'deg;'
+        : '');
+    return '<span class="layer-shape is-' + kind + (kind === 'line' ? '' : ' is-' + mode) +
+      '" style="--shape-color:' + esc(color) + ';' + extra + 'opacity:' + alpha + '"></span>';
   }
 
   ui.renderLayerPanel = function () {
@@ -728,7 +784,7 @@
         }
       } else if (element.type === 'shape') {
         icon = layerShapeMark(element);
-        name = '图形 · ' + (element.shape === 'diamond' ? '菱形' : '方形');
+        name = '图形 · ' + L.shape.displayName(element);
         sub = '自由图形';
       }
       const label = name + (imageNumber ? ' ' + imageNumber : '');
@@ -790,7 +846,7 @@
         const name = isText
           ? '文字'
           : (isShape
-            ? '图形 · ' + (item.shape === 'diamond' ? '菱形' : '方形')
+            ? '图形 · ' + L.shape.displayName(item)
             : '图片');
         const number = (isShape || isText) ? 0 : (bgNumbers.get(item.id) || 0);
         const label = name + (number ? ' ' + number : '');
@@ -928,7 +984,9 @@
     if (selection.type === 'backgroundImage') label = '背景图片';
     if (selection.type === 'backgroundItem') {
       const item = L.app.selectedBackgroundItem ? L.app.selectedBackgroundItem() : null;
-      label = item && item.kind === 'shape' ? '图形' : '背景图片';
+      label = item && item.kind === 'shape'
+        ? '图形 · ' + L.shape.displayName(item)
+        : '背景图片';
     }
     if (selection.type === 'element') {
       const found = page ? page.elements.find(function (element) { return element.id === selection.id; }) : null;
@@ -936,7 +994,7 @@
         if (found.type === 'category') label = '分类 · ' + found.category;
         if (found.type === 'text') label = '文字';
         if (found.type === 'image') label = '图片';
-        if (found.type === 'shape') label = '图形';
+        if (found.type === 'shape') label = '图形 · ' + L.shape.displayName(found);
       } else {
         label = '元素';
       }
