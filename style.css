@@ -169,6 +169,9 @@ button { cursor: pointer; }
 .icon-btn:hover { background: var(--panel-2); border-color: var(--line); color: var(--text); }
 .icon-btn:disabled { opacity: 0.3; cursor: not-allowed; }
 .icon-btn.is-active { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
+/* 属性面板「翻转」行：水平/垂直两个图标开关按钮并排 */
+.flip-controls { display: inline-flex; gap: 6px; align-items: center; }
+.flip-btn svg { display: block; }
 
 /* ---------- page tabs ---------- */
 .page-tabs {
@@ -395,6 +398,12 @@ button { cursor: pointer; }
 }
 .layer-row.drop-before::before { top: -3px; }
 .layer-row.drop-after::after { bottom: -3px; }
+/* 跨层落点 = 对侧分组头行整行高亮，与插入线语义区分 */
+.layer-row.drop-into .layer-row-main {
+  background: var(--blue-soft, rgba(37, 99, 235, 0.12));
+  box-shadow: inset 0 0 0 2px var(--blue);
+  border-radius: 6px;
+}
 .layer-icon {
   width: 22px;
   height: 22px;

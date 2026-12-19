@@ -646,8 +646,8 @@
   /* 清除面板内所有插入线指示类（每次落点变化只保留目标行一个） */
   function clearLayerDropCues() {
     if (!ui.els.layerPanel) return;
-    ui.els.layerPanel.querySelectorAll('.drop-before, .drop-after').forEach(function (row) {
-      row.classList.remove('drop-before', 'drop-after');
+    ui.els.layerPanel.querySelectorAll('.drop-before, .drop-after, .drop-into').forEach(function (row) {
+      row.classList.remove('drop-before', 'drop-after', 'drop-into');
     });
   }
 
@@ -661,18 +661,23 @@
     clearLayerDropCues();
   }
 
-  /* 合法落点返回目标图层 id：同列表、非自身；背景集行与跨列表一律不是落点 */
+  /* 合法落点返回目标描述：{ type:'item', id } 同列表换序 或 { type:'layer', layer } 跨层移动；
+     背景集行、bgGlobal 行、同层组头行与跨列表条目行一律不是落点。 */
   function layerDropTargetId(row, drag) {
     if (!drag) return null;
     const kind = row.getAttribute('data-layer-kind');
+    // 跨层：内容行拖到背景组头行（bgSet），或背景条目拖到内容层组头行（contentLayer）
+    if (drag.kind === 'element' && kind === 'bgSet') return { type: 'layer', layer: 'background' };
+    if (drag.kind === 'bgItem' && kind === 'contentLayer') return { type: 'layer', layer: 'content' };
+    // 同列表换序：来源与落点必须同一列表且非自身
     if (kind !== drag.kind) return null;
     if (kind === 'element') {
       const id = row.getAttribute('data-layer-id');
-      return id && id !== drag.id ? id : null;
+      return id && id !== drag.id ? { type: 'item', id: id } : null;
     }
     if (kind === 'bgItem') {
       const id = row.getAttribute('data-bg-item');
-      return id && id !== drag.id ? id : null;
+      return id && id !== drag.id ? { type: 'item', id: id } : null;
     }
     return null;
   }
@@ -760,6 +765,8 @@
       const realIndex = page.elements.length - 1 - reverseIndex;
       const selected = selection.type === 'element' && selection.id === element.id;
       const imageNumber = imageNumbers.get(element.id) || 0;
+      // 歌单分类区块永不跨层（白名单：image/text/shape 才可拖拽与跨层）
+      const canCrossLayer = element.type === 'image' || element.type === 'text' || element.type === 'shape';
       let icon = '▤';
       let name = '元素';
       let sub = '';
@@ -790,12 +797,15 @@
       const label = name + (imageNumber ? ' ' + imageNumber : '');
       rows.push('<div class="layer-row layer-element-row' + (selected ? ' selected' : '') +
         '" data-layer-kind="element" data-layer-id="' + esc(element.id) + '">' +
-        '<button type="button" class="layer-row-main" draggable="true"' + (cropTitle ? ' title="' + esc(cropTitle) + '"' : '') + ' aria-label="' +
-          esc(label + '，' + sub + '，拖动可调整层级') + '">' +
+        '<button type="button" class="layer-row-main" draggable="' + (canCrossLayer ? 'true' : 'false') + '"' + (cropTitle ? ' title="' + esc(cropTitle) + '"' : '') + ' aria-label="' +
+          esc(label + '，' + sub + '，拖动可调整层级' + (canCrossLayer ? '，可拖到背景层' : '')) + '">' +
         '<span class="layer-icon" aria-hidden="true">' + icon + '</span>' +
         '<span class="layer-name">' + esc(label) + '<span class="layer-sub"> ' + esc(sub) + '</span></span>' +
         '</button>' +
         '<span class="row-actions">' +
+        (canCrossLayer ? (L.app.canEditPageBackground(page)
+          ? '<button class="icon-btn" type="button" data-cross-move="to-background" title="移入背景层" aria-label="移入背景层">⇩</button>'
+          : '<button class="icon-btn" type="button" data-cross-move="to-background" disabled title="全局背景生效中，请先取消全局背景" aria-label="移入背景层">⇩</button>') : '') +
         '<button class="icon-btn" type="button" data-layer-move="' + realIndex + ':-1" title="下移一层" aria-label="下移一层"' +
         (realIndex === 0 ? ' disabled' : '') + '>↓</button>' +
         '<button class="icon-btn" type="button" data-layer-move="' + realIndex + ':1" title="上移一层" aria-label="上移一层"' +
@@ -870,6 +880,7 @@
             '<span class="layer-sub"> ' + esc(sub) + '</span></span>' +
           '</button>' +
           '<span class="row-actions">' +
+          '<button class="icon-btn" type="button" data-cross-move="to-content" title="移出背景层" aria-label="移出背景层">⇧</button>' +
           '<button class="icon-btn" type="button" data-bg-move="' + esc(item.id) + ':-1" title="下移一层" aria-label="下移一层"' +
           (realIndex === 0 ? ' disabled' : '') + '>↓</button>' +
           '<button class="icon-btn" type="button" data-bg-move="' + esc(item.id) + ':1" title="上移一层" aria-label="上移一层"' +
@@ -923,39 +934,55 @@
         main.addEventListener('dragend', clearLayerDragState);
       }
       row.addEventListener('dragover', function (event) {
-        if (!layerDropTargetId(row, layerDrag)) {
+        const target = layerDropTargetId(row, layerDrag);
+        if (!target) {
           clearLayerDropCues();
           return;
         }
         event.preventDefault();
         if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        ui.els.layerPanel.querySelectorAll('.drop-before, .drop-after, .drop-into').forEach(function (other) {
+          if (other !== row) other.classList.remove('drop-before', 'drop-after', 'drop-into');
+        });
+        if (target.type === 'layer') {
+          // 跨层落点 = 对侧分组头行高亮，无上下半区分
+          row.classList.add('drop-into');
+          return;
+        }
         const rect = row.getBoundingClientRect();
         const before = event.clientY < rect.top + rect.height / 2;
-        ui.els.layerPanel.querySelectorAll('.drop-before, .drop-after').forEach(function (other) {
-          if (other !== row) other.classList.remove('drop-before', 'drop-after');
-        });
         row.classList.toggle('drop-before', before);
         row.classList.toggle('drop-after', !before);
       });
       row.addEventListener('dragleave', function (event) {
         if (event.relatedTarget && row.contains(event.relatedTarget)) return;
-        row.classList.remove('drop-before', 'drop-after');
+        row.classList.remove('drop-before', 'drop-after', 'drop-into');
       });
       row.addEventListener('drop', function (event) {
-        const targetId = layerDropTargetId(row, layerDrag);
-        if (!targetId) {
+        const target = layerDropTargetId(row, layerDrag);
+        if (!target) {
           clearLayerDropCues();
           return;
         }
         event.preventDefault();
-        const rect = row.getBoundingClientRect();
-        const placement = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+        // 组头行作为跨层落点时不触发既有选中行为
+        if (target.type === 'layer') event.stopPropagation();
         const drag = layerDrag;
         clearLayerDragState();
+        if (target.type === 'layer') {
+          if (drag.kind === 'element') {
+            L.app.moveLayerToBackground(drag.id);
+          } else {
+            L.app.moveBackgroundItemToContent(drag.id);
+          }
+          return;
+        }
+        const rect = row.getBoundingClientRect();
+        const placement = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
         if (drag.kind === 'element') {
-          L.app.moveLayerTo(drag.id, targetId, placement);
+          L.app.moveLayerTo(drag.id, target.id, placement);
         } else {
-          L.app.moveBackgroundItemTo(drag.id, targetId, placement);
+          L.app.moveBackgroundItemTo(drag.id, target.id, placement);
         }
       });
     });
@@ -971,6 +998,18 @@
         event.stopPropagation();
         const parts = button.getAttribute('data-bg-move').split(':');
         L.app.moveBackgroundItem(parts[0], Number(parts[1]));
+      });
+    });
+    ui.els.layerPanel.querySelectorAll('[data-cross-move]').forEach(function (button) {
+      button.addEventListener('click', function (event) {
+        event.stopPropagation();
+        const row = button.closest('.layer-row');
+        const direction = button.getAttribute('data-cross-move');
+        if (direction === 'to-background') {
+          L.app.moveLayerToBackground(row.getAttribute('data-layer-id'));
+        } else {
+          L.app.moveBackgroundItemToContent(row.getAttribute('data-bg-item'));
+        }
       });
     });
   };

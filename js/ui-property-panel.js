@@ -510,6 +510,22 @@
               '高', numberInput('prop-bg-h', Math.round(visibleRect.height), 1, 20000, 1, false, 10)
             ) +
             field('旋转', numberInput('prop-bg-rotation', Math.round(Number(image.rotation) || 0), -360, 360, 1, false, 45) + '<span class="unit">°</span>') +
+            '<div class="field"><label id="prop-bg-flip-label">翻转</label><div class="control flip-controls" aria-labelledby="prop-bg-flip-label">' +
+              '<button id="prop-bg-flip-h" class="icon-btn flip-btn' + (image.flipH === true ? ' is-active' : '') + '" type="button"' +
+                ' aria-pressed="' + (image.flipH === true ? 'true' : 'false') + '" title="水平翻转" aria-label="水平翻转">' +
+                '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+                '<line x1="12" y1="3" x2="12" y2="21" stroke-dasharray="2 2"/>' +
+                '<path d="M9 7 L4 12 L9 17 Z" fill="currentColor" stroke="none"/>' +
+                '<path d="M15 7 L20 12 L15 17 Z" fill="currentColor" stroke="none" opacity="0.45"/>' +
+                '</svg></button>' +
+              '<button id="prop-bg-flip-v" class="icon-btn flip-btn' + (image.flipV === true ? ' is-active' : '') + '" type="button"' +
+                ' aria-pressed="' + (image.flipV === true ? 'true' : 'false') + '" title="垂直翻转" aria-label="垂直翻转">' +
+                '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+                '<line x1="3" y1="12" x2="21" y2="12" stroke-dasharray="2 2"/>' +
+                '<path d="M7 9 L12 4 L17 9 Z" fill="currentColor" stroke="none"/>' +
+                '<path d="M7 15 L12 20 L17 15 Z" fill="currentColor" stroke="none" opacity="0.45"/>' +
+                '</svg></button>' +
+            '</div></div>' +
             field('', '<label class="check-row"><input id="prop-bg-ratio" type="checkbox"' +
               (image.keepRatio !== false ? ' checked' : '') + '> 缩放时保持比例</label>') +
             '<div class="inline-actions"><button id="prop-bg-restore" class="btn btn-sm">恢复为最适合</button></div>'
@@ -533,6 +549,15 @@
     bind('prop-bg-w', 'change', function () { L.app.setBackgroundImageVisibleSize(image.id, 'width', Number(valueOf('prop-bg-w')) || 1); });
     bind('prop-bg-h', 'change', function () { L.app.setBackgroundImageVisibleSize(image.id, 'height', Number(valueOf('prop-bg-h')) || 1); });
     bind('prop-bg-rotation', 'change', function () { L.app.setBackgroundImageValue(image.id, 'rotation', Number(valueOf('prop-bg-rotation')) || 0); });
+    // 翻转开关：切换布尔字段走 setBackgroundImageValue（内部已 scheduleRedraw），与属性面板其它字段一致不进撤销栈。
+    bind('prop-bg-flip-h', 'click', function () {
+      L.app.setBackgroundImageValue(image.id, 'flipH', image.flipH !== true);
+      ui.renderAll();
+    });
+    bind('prop-bg-flip-v', 'click', function () {
+      L.app.setBackgroundImageValue(image.id, 'flipV', image.flipV !== true);
+      ui.renderAll();
+    });
     bind('prop-bg-ratio', 'change', function () {
       const input = document.getElementById('prop-bg-ratio');
       L.app.setBackgroundImageField(image.id, 'keepRatio', input ? input.checked : true);
@@ -1375,7 +1400,23 @@
         fieldPair(
           '宽度', numberInput('prop-img-w', Math.round(visibleRect.width), 40, 5000, 1, false, 10),
           '高度', numberInput('prop-img-h', Math.round(visibleRect.height), 40, 5000, 1, false, 10)
-        )) +
+        ) +
+        '<div class="field"><label id="prop-img-flip-label">翻转</label><div class="control flip-controls" aria-labelledby="prop-img-flip-label">' +
+          '<button id="prop-img-flip-h" class="icon-btn flip-btn' + (element.flipH === true ? ' is-active' : '') + '" type="button"' +
+            ' aria-pressed="' + (element.flipH === true ? 'true' : 'false') + '" title="水平翻转" aria-label="水平翻转">' +
+            '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+            '<line x1="12" y1="3" x2="12" y2="21" stroke-dasharray="2 2"/>' +
+            '<path d="M9 7 L4 12 L9 17 Z" fill="currentColor" stroke="none"/>' +
+            '<path d="M15 7 L20 12 L15 17 Z" fill="currentColor" stroke="none" opacity="0.45"/>' +
+            '</svg></button>' +
+          '<button id="prop-img-flip-v" class="icon-btn flip-btn' + (element.flipV === true ? ' is-active' : '') + '" type="button"' +
+            ' aria-pressed="' + (element.flipV === true ? 'true' : 'false') + '" title="垂直翻转" aria-label="垂直翻转">' +
+            '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+            '<line x1="3" y1="12" x2="21" y2="12" stroke-dasharray="2 2"/>' +
+            '<path d="M7 9 L12 4 L17 9 Z" fill="currentColor" stroke="none"/>' +
+            '<path d="M7 15 L12 20 L17 15 Z" fill="currentColor" stroke="none" opacity="0.45"/>' +
+            '</svg></button>' +
+        '</div></div>') +
       propGroup('appearance', '外观',
         '<div class="field field-compact"><label>比例</label><div class="control">' +
           '<label class="check-row"><input id="prop-img-ratio" type="checkbox"' +
@@ -1411,6 +1452,15 @@
       L.app.setElementField('rotation', angle);
       const input = document.getElementById('prop-img-rotation');
       if (input) input.value = angle;
+    });
+    // 翻转开关：切换布尔字段走 setElementField（一条撤销），重渲染后 aria-pressed 与按下态同步。
+    bind('prop-img-flip-h', 'click', function () {
+      L.app.setElementField('flipH', element.flipH !== true);
+      ui.renderAll();
+    });
+    bind('prop-img-flip-v', 'click', function () {
+      L.app.setElementField('flipV', element.flipV !== true);
+      ui.renderAll();
     });
     bind('prop-img-opacity', 'input', function () {
       const value = Number(valueOf('prop-img-opacity'));

@@ -909,3 +909,126 @@ test('buildProject：迁移结果不残留背景库字段', async function () {
   assert.equal(Object.prototype.hasOwnProperty.call(built.project, 'unifiedBackground'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(built.project.pages[0], 'backgroundId'), false);
 });
+
+/* ---------- 图片翻转字段持久化（add-image-flip） ---------- */
+
+test('serializeProjectStructure：图片元素导出翻转字段', function () {
+  const project = model.createDefaultProject();
+  project.assets = [{ id: 'asset-1', name: '封面', mime: 'image/png' }];
+  const page = project.pages[0];
+  const element = model.createImageElement(project, 'asset-1', 400, 300);
+  element.flipH = true;
+  element.flipV = false;
+  page.elements.push(element);
+
+  const structure = plain(io.serializeProjectStructure(project));
+  assert.equal(structure.pages[0].elements[0].flipH, true);
+  assert.equal(structure.pages[0].elements[0].flipV, false);
+});
+
+test('serializeProjectStructure：缺省翻转字段导出为 false', function () {
+  const project = model.createDefaultProject();
+  project.assets = [{ id: 'asset-1', name: '封面', mime: 'image/png' }];
+  const element = model.createImageElement(project, 'asset-1', 400, 300);
+  project.pages[0].elements.push(element);
+
+  const structure = plain(io.serializeProjectStructure(project));
+  assert.equal(structure.pages[0].elements[0].flipH, false);
+  assert.equal(structure.pages[0].elements[0].flipV, false);
+});
+
+test('validateProject：含翻转字段的 v5 项目零错误', function () {
+  const raw = mutated(function (r) {
+    r.pages[0].elements[2].flipH = true;
+    r.pages[0].elements[2].flipV = true;
+  });
+  assert.deepEqual(errorsOf(raw), { ok: true, errors: [] });
+});
+
+test('validateProject：旧项目文件缺翻转字段仍合法（零迁移）', function () {
+  // validRaw 夹具的图片元素本就没有 flipH/flipV
+  assert.deepEqual(errorsOf(validRaw()), { ok: true, errors: [] });
+});
+
+test('buildProject：图片元素翻转字段反序列化保留，缺字段兜底 false', async function () {
+  const raw = validRaw();
+  raw.assets = []; // 跳过图片解码，只关心字段归一化
+  raw.pages[0].elements[2].flipH = true;
+  raw.pages[0].elements[2].flipV = true;
+
+  const built = await io.buildProject(raw);
+  const freeImage = built.project.pages[0].elements.find(function (element) {
+    return element.type === 'image';
+  });
+  assert.equal(freeImage.flipH, true);
+  assert.equal(freeImage.flipV, true);
+
+  // 序列化往返：导出仍带翻转字段
+  const structure = plain(io.serializeProjectStructure(built.project));
+  const serialized = structure.pages[0].elements.find(function (element) {
+    return element.type === 'image';
+  });
+  assert.equal(serialized.flipH, true);
+  assert.equal(serialized.flipV, true);
+
+  // 旧对象缺翻转字段：反序列化兜底 false
+  const raw2 = validRaw();
+  raw2.assets = [];
+  const built2 = await io.buildProject(raw2);
+  const freeImage2 = built2.project.pages[0].elements.find(function (element) {
+    return element.type === 'image';
+  });
+  assert.equal(freeImage2.flipH, false);
+  assert.equal(freeImage2.flipV, false);
+});
+
+/* ---------- 背景图片翻转字段持久化（add-background-image-flip） ---------- */
+
+test('serializeBackgroundImage：导出背景图片翻转字段', function () {
+  const project = model.createDefaultProject();
+  project.assets = [{ id: 'asset-1', name: '封面', mime: 'image/png' }];
+  const item = model.createBackgroundImage('asset-1', 'none');
+  item.id = 'bgimg-flip';
+  item.flipH = true;
+  item.flipV = false;
+  project.pages[0].background.items.push(item);
+
+  const structure = plain(io.serializeProjectStructure(project));
+  const serialized = structure.pages[0].background.items[0];
+  assert.equal(serialized.flipH, true);
+  assert.equal(serialized.flipV, false);
+});
+
+test('buildProject：背景图片翻转字段反序列化保留，缺字段兜底 false', async function () {
+  const raw = validRaw();
+  raw.assets = []; // 跳过图片解码，只关心字段归一化
+  raw.pages[0].background.items[0].flipH = true;
+  raw.pages[0].background.items[0].flipV = true;
+
+  const built = await io.buildProject(raw);
+  const bgImage = built.project.pages[0].background.items[0];
+  assert.equal(bgImage.flipH, true);
+  assert.equal(bgImage.flipV, true);
+
+  // 序列化往返：导出仍带翻转字段
+  const structure = plain(io.serializeProjectStructure(built.project));
+  const serialized = structure.pages[0].background.items[0];
+  assert.equal(serialized.flipH, true);
+  assert.equal(serialized.flipV, true);
+
+  // 旧背景条目缺翻转字段：反序列化兜底 false
+  const raw2 = validRaw();
+  raw2.assets = [];
+  const built2 = await io.buildProject(raw2);
+  const bgImage2 = built2.project.pages[0].background.items[0];
+  assert.equal(bgImage2.flipH, false);
+  assert.equal(bgImage2.flipV, false);
+});
+
+test('validateProject：含翻转字段的 v5 背景图片零错误', function () {
+  const raw = mutated(function (r) {
+    r.pages[0].background.items[0].flipH = true;
+    r.pages[0].background.items[0].flipV = true;
+  });
+  assert.deepEqual(errorsOf(raw), { ok: true, errors: [] });
+});

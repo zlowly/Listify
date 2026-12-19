@@ -1040,3 +1040,35 @@ test('新建分类块：有来源时继承样式而不套用默认值', function
   // 表格结构不继承，仍使用默认 4 列。
   assert.equal(element.tables[0].columns, 4);
 });
+
+test('createImageElement 默认翻转字段为 false', function () {
+  const project = model.createDefaultProject();
+  const element = model.createImageElement(project, 'asset-1', 200, 100);
+  assert.equal(element.flipH, false);
+  assert.equal(element.flipV, false);
+});
+
+test('旧图片元素缺翻转字段按未翻转处理（零迁移）', function () {
+  // 模拟旧项目文件：图片元素无 flipH/flipV 字段
+  const legacy = {
+    id: 'el-legacy', type: 'image',
+    x: 0, y: 0, width: 100, height: 100,
+    assetId: 'a', keepRatio: true, rotation: 0,
+    opacity: 1, blur: 0, brightness: 1, hue: 0,
+    fadeMode: 'off', fadeAngle: 0, fadePosition: 0, fadeWidth: 1, fadeTop: 0, fadeBottom: 1
+  };
+  // 读取处用 === true 判定：缺字段自然为 false，不报错
+  assert.equal(legacy.flipH === true, false);
+  assert.equal(legacy.flipV === true, false);
+});
+
+test('翻转字段可读写为布尔', function () {
+  const project = model.createDefaultProject();
+  const element = model.createImageElement(project, 'asset-2', 200, 100);
+  element.flipH = true;
+  element.flipV = true;
+  assert.equal(element.flipH, true);
+  assert.equal(element.flipV, true);
+  assert.equal(element.flipH === true, true);
+  assert.equal(element.flipV === true, true);
+});

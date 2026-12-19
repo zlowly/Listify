@@ -623,6 +623,60 @@ const viewport = {
     return true;
   }
 
+  // 跨层移动：内容元素移入背景层（追加到条目列表末尾 = 最上层），一条撤销。
+  // 被覆盖页在 model 转换入口已被拦截，这里只负责 toast 与撤销边界。
+  function moveLayerToBackground(id) {
+    const page = currentPage();
+    if (!page || !Array.isArray(page.elements)) return false;
+    const index = page.elements.findIndex(function (item) { return item && item.id === id; });
+    if (index < 0) return false;
+    const element = page.elements[index];
+    const converted = model.elementToBackgroundItem(state.project, page, element);
+    if (!converted.ok) {
+      ui.toast(converted.reason);
+      return false;
+    }
+    pushUndo('移动图层到背景层');
+    page.elements.splice(index, 1);
+    page.background.items = page.background.items || [];
+    page.background.items.push(converted.value);
+    state.selection = { type: 'backgroundItem', itemId: id };
+    ui.renderAll();
+    ui.toast('已移入背景层。');
+    return true;
+  }
+
+  // 跨层移动：背景条目移出成为内容元素（追加到 elements 末尾 = 内容层最上层）。
+  // 响应式 fit 条目需要已加载位图算实际呈现矩形，取不到时固化为整页矩形。
+  function moveBackgroundItemToContent(itemId) {
+    const page = currentPage();
+    if (!page || !Array.isArray(page.elements)) return false;
+    const items = Array.isArray(page.background.items) ? page.background.items : (page.background.images || []);
+    const index = items.findIndex(function (item) { return item && item.id === itemId; });
+    if (index < 0) return false;
+    const item = items[index];
+    let fitRect = null;
+    if (item.kind !== 'shape' && item.kind !== 'text' && item.fit && item.fit !== 'none') {
+      const img = L.assets.getCachedImage(item.assetId);
+      if (img) {
+        const rect = L.render.backgroundImageRect(page.pageSize, item, img);
+        if (rect.width > 0 && rect.height > 0) fitRect = rect;
+      }
+    }
+    const converted = model.backgroundItemToElement(state.project, page, item, fitRect);
+    if (!converted.ok) {
+      ui.toast(converted.reason);
+      return false;
+    }
+    pushUndo('移出背景层');
+    items.splice(index, 1);
+    page.elements.push(converted.value);
+    state.selection = { type: 'element', id: itemId };
+    ui.renderAll();
+    ui.toast('已移出背景层。');
+    return true;
+  }
+
   function jumpToCategory(name) {
     const placed = model.getPlacedBlock(state.project, name);
     if (!placed) {
@@ -778,7 +832,7 @@ const viewport = {
 
   /* ---------- 属性意图动作（供 UI 面板写入） ---------- */
 
-  const ELEMENT_FIELDS = ['x', 'y', 'width', 'height', 'rotation', 'opacity', 'blur', 'text', 'showTitle',
+  const ELEMENT_FIELDS = ['x', 'y', 'width', 'height', 'rotation', 'flipH', 'flipV', 'opacity', 'blur', 'text', 'showTitle',
     'brightness', 'hue', 'fadeMode', 'fadeAngle',
     'fadePosition', 'fadeWidth', 'fadeTop', 'fadeBottom',
     'shape', 'mode', 'color', 'radius', 'strokeWidth'];
@@ -1620,6 +1674,9 @@ const viewport = {
     handleLoadFile: ctx.importExport.handleImportProject,
     moveLayer: moveLayer,
     moveLayerTo: moveLayerTo,
+    moveLayerToBackground: moveLayerToBackground,
+    moveBackgroundItemToContent: moveBackgroundItemToContent,
+    canEditPageBackground: ctx.actions.canEditPageBackground,
     deleteSelection: deleteSelection
   };
 

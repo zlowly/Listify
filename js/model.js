@@ -87,6 +87,8 @@
     height: 0,
     rotation: 0,
     keepRatio: true,
+    flipH: false,
+    flipV: false,
     opacity: 1,
     blur: 0,
     brightness: 1,
@@ -110,6 +112,12 @@
 
   function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
+  }
+
+  // 有限数值或回退：跨层转换里 rotation 等字段需要非 NaN 数值。
+  function finiteOr(value, fallback) {
+    const num = Number(value);
+    return Number.isFinite(num) ? num : fallback;
   }
 
   /* ---------- 图片裁剪 ---------- */
@@ -722,6 +730,122 @@
     return !!page && !!page.background && !isBackgroundCovered(project, page);
   }
 
+  /* ---------- 跨层移动（内容层 ↔ 背景层，纯逻辑，Node 回归可测） ---------- */
+
+  const CROSS_LAYER_REASONS = {
+    COVERED: '全局背景生效中，请先取消全局背景。',
+    PLAYLIST_BLOCK: '歌单区块只能留在内容层。'
+  };
+
+  function crossLayerBlocked(project, page, element) {
+    if (!page || !page.background) return { ok: false, reason: CROSS_LAYER_REASONS.COVERED };
+    if (!canEditPageBackground(project, page)) return { ok: false, reason: CROSS_LAYER_REASONS.COVERED };
+    if (element && element.type === 'category') {
+      return { ok: false, reason: CROSS_LAYER_REASONS.PLAYLIST_BLOCK };
+    }
+    return { ok: true };
+  }
+
+  function copyCrossLayerFields(source, value, fields) {
+    fields.forEach(function (field) {
+      if (Object.prototype.hasOwnProperty.call(source, field)) value[field] = source[field];
+    });
+    return value;
+  }
+
+  // 内容元素 → 背景条目：图片统一转 none 自定义矩形（含旋转、keepRatio、效果与裁剪），
+  // 图形与文字字段直拷。返回 { ok, value } 或 { ok: false, reason }。
+  function elementToBackgroundItem(project, page, element) {
+    if (!element || !element.id) return { ok: false, reason: CROSS_LAYER_REASONS.PLAYLIST_BLOCK };
+    const blocked = crossLayerBlocked(project, page, element);
+    if (!blocked.ok) return blocked;
+    let value = null;
+    if (element.type === 'image') {
+      value = Object.assign({}, DEFAULT_BACKGROUND_IMAGE, {
+        kind: 'image',
+        id: element.id,
+        assetId: element.assetId || null,
+        fit: 'none',
+        x: element.x,
+        y: element.y,
+        width: element.width,
+        height: element.height,
+        rotation: finiteOr(element.rotation, 0),
+        keepRatio: element.keepRatio !== false
+      });
+      copyCrossLayerFields(element, value, ['opacity', 'blur', 'brightness', 'hue',
+        'fadeMode', 'fadeAngle', 'fadePosition', 'fadeWidth', 'fadeTop', 'fadeBottom',
+        'flipH', 'flipV',
+        'crop', 'cropLeft', 'cropTop', 'cropRight', 'cropBottom']);
+    } else if (element.type === 'shape') {
+      value = Object.assign({}, element, { kind: 'shape' });
+      delete value.type;
+    } else if (element.type === 'text') {
+      value = Object.assign({}, element, { kind: 'text' });
+      delete value.type;
+    } else {
+      return { ok: false, reason: CROSS_LAYER_REASONS.PLAYLIST_BLOCK };
+    }
+    return { ok: true, value: value };
+  }
+
+  // 背景条目 → 内容元素：none 取自定义矩形；其余 fit 按当前页面尺寸固化为等价矩形。
+  // 返回 { ok, value } 或 { ok: false, reason }。fitRect 由调用方传入
+  // （render.backgroundImageRect 需要已加载位图），缺省时固化为整页矩形。
+  function backgroundItemToElement(project, page, item, fitRect) {
+    if (!item || !item.id) return { ok: false, reason: CROSS_LAYER_REASONS.COVERED };
+    const blocked = crossLayerBlocked(project, page, null);
+    if (!blocked.ok) return blocked;
+    let value = null;
+    const kind = item.kind;
+    if (kind === 'shape') {
+      value = Object.assign({}, item, { type: 'shape' });
+      delete value.kind;
+    } else if (kind === 'text') {
+      value = Object.assign({}, item, { type: 'text' });
+      delete value.kind;
+    } else if (kind !== 'image' && kind !== undefined) {
+      // 未知 kind 的条目不是可转换的背景项，直接拒绝。
+      return { ok: false, reason: CROSS_LAYER_REASONS.COVERED };
+    } else if (item.fit === 'none') {
+      value = {
+        id: item.id,
+        type: 'image',
+        x: item.x || 0,
+        y: item.y || 0,
+        width: item.width || 0,
+        height: item.height || 0,
+        assetId: item.assetId || null,
+        keepRatio: item.keepRatio !== false,
+        rotation: finiteOr(item.rotation, 0)
+      };
+      copyCrossLayerFields(item, value, ['opacity', 'blur', 'brightness', 'hue',
+        'fadeMode', 'fadeAngle', 'fadePosition', 'fadeWidth', 'fadeTop', 'fadeBottom',
+        'flipH', 'flipV',
+        'crop', 'cropLeft', 'cropTop', 'cropRight', 'cropBottom']);
+    } else {
+      // 响应式 fit：按当前页面尺寸算实际呈现矩形后固化，不再随页面重排。
+      const pageSize = (page && page.pageSize) || { width: 1080, height: 1920 };
+      const rect = fitRect || { x: 0, y: 0, width: pageSize.width, height: pageSize.height };
+      value = {
+        id: item.id,
+        type: 'image',
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+        assetId: item.assetId || null,
+        keepRatio: true,
+        rotation: finiteOr(item.rotation, 0)
+      };
+      copyCrossLayerFields(item, value, ['opacity', 'blur', 'brightness', 'hue',
+        'fadeMode', 'fadeAngle', 'fadePosition', 'fadeWidth', 'fadeTop', 'fadeBottom',
+        'flipH', 'flipV',
+        'crop', 'cropLeft', 'cropTop', 'cropRight', 'cropBottom']);
+    }
+    return { ok: true, value: value };
+  }
+
   // 统一插入落点解析（纯逻辑，Node 回归可测）：图层面板选中背景（背景行或背景条目）
   // → 背景层；其余（内容层分组头、内容元素行、无选中、页面）一律 → 内容层。
   // 被全局背景覆盖的非来源页选中背景时，返回禁用与提示文案。
@@ -852,6 +976,8 @@
       assetId: assetId || null,
       keepRatio: true,
       rotation: 0,
+      flipH: false,
+      flipV: false,
       opacity: 1,
       blur: 0,
       brightness: 1,
@@ -1317,6 +1443,8 @@
     effectiveBackground: effectiveBackground,
     isBackgroundCovered: isBackgroundCovered,
     canEditPageBackground: canEditPageBackground,
+    elementToBackgroundItem: elementToBackgroundItem,
+    backgroundItemToElement: backgroundItemToElement,
     insertTarget: insertTarget,
     isPageEmpty: isPageEmpty,
     setGlobalBackgroundPage: setGlobalBackgroundPage,

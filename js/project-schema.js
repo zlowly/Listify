@@ -516,6 +516,8 @@
     image.crop = L.model.cropValues(rawImage);
     image.rotation = Number(rawImage.rotation) || 0;
     image.keepRatio = rawImage.keepRatio !== false;
+    image.flipH = rawImage.flipH === true;
+    image.flipV = rawImage.flipV === true;
     image.opacity = rawImage.opacity == null ? 1 : rawImage.opacity;
     image.blur = Number(rawImage.blur) || 0;
     image.brightness = rawImage.brightness == null ? 1 : rawImage.brightness;

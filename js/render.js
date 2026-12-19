@@ -418,6 +418,10 @@
         ctx.save();
         ctx.translate(rect.x + rect.width / 2, rect.y + rect.height / 2);
         ctx.rotate(model.rotationRadians(image));
+        // 翻转以外接框中心为轴镜像（原点已在 rect 中心）；与旋转叠加，与自由图片 drawFreeImage 同构。
+        if (image.flipH === true || image.flipV === true) {
+          ctx.scale(image.flipH === true ? -1 : 1, image.flipV === true ? -1 : 1);
+        }
         ctx.globalAlpha = model.clamp(Number(image.opacity), 0, 1);
         if (needsHighRes) {
           // mask 相对可见中心；转回完整框中心作为一次性绘制的局部原点。
@@ -587,6 +591,10 @@
     ctx.save();
     ctx.translate(element.x + width / 2, element.y + height / 2);
     ctx.rotate(model.rotationRadians(element));
+    // 翻转以外接框中心为轴镜像（原点已在中心）；与旋转叠加，不改变外接矩形。
+    if (element.flipH === true || element.flipV === true) {
+      ctx.scale(element.flipH === true ? -1 : 1, element.flipV === true ? -1 : 1);
+    }
     ctx.beginPath();
     ctx.rect(visible.x, visible.y, visible.width, visible.height);
     ctx.clip();

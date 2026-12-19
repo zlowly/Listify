@@ -413,6 +413,42 @@
       check('图层行身份标识与模型一致', issues.join('；') || 'ok', 'ok');
     }
 
+    /* 跨层移动按钮：歌单区块行不渲染，被覆盖页禁用（读取真实 DOM，无当前页时跳过） */
+    if (app && app.state && app.state.project && panel) {
+      const page = app.currentPage();
+      const issues = [];
+      if (page) {
+        page.elements.forEach(function (element) {
+          const row = panel.querySelector('[data-layer-id="' + element.id + '"]');
+          if (!row) return;
+          const cross = row.querySelector('[data-cross-move]');
+          if (element.type === 'category') {
+            if (cross) issues.push('歌单区块行出现跨层按钮：' + element.id);
+            return;
+          }
+          if (!cross) {
+            issues.push('可跨层元素缺少跨层按钮：' + element.id);
+            return;
+          }
+          const covered = !app.canEditPageBackground(page);
+          if (covered && !cross.disabled) {
+            issues.push('被覆盖页跨层按钮未禁用：' + element.id);
+          }
+          if (!covered && cross.disabled) {
+            issues.push('可编辑页跨层按钮被禁用：' + element.id);
+          }
+        });
+        (page.background.items || page.background.images || []).forEach(function (item) {
+          const row = panel.querySelector('[data-bg-item="' + item.id + '"]');
+          if (!row) return;
+          if (!row.querySelector('[data-cross-move]')) {
+            issues.push('背景条目缺少移出背景层按钮：' + item.id);
+          }
+        });
+      }
+      check('跨层按钮与歌单排除规则一致', issues.join('；') || 'ok', 'ok');
+    }
+
     const pass = checks.every(function (item) { return item.pass; });
     if (console && console.table) console.table(checks);
     return { pass: pass, checks: checks };
