@@ -206,7 +206,10 @@
       }
 
       function attachSnap(drag, page, element, options) {
-        if (!element || element.type !== 'category') return;
+        if (!element) return;
+        // 无档：不挂吸附上下文，移动/改宽/分隔线路径对空 snap 自然不吸附、不显示参考线。
+        if (state.guideDensity === 'none') return;
+        if (element.type !== 'category' && element.type !== 'text') return;
         drag.snap = buildSnapContext(page, element, options);
         drag.snapHold = { x: null, y: null };
       }

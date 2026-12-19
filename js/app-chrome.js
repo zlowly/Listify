@@ -57,7 +57,11 @@
         ctx.lineWidth = 1;
         ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.width - 1, rect.height - 1);
     
-        drawMarginGuides(ctx, rect);
+        // 辅助线档位：无档隐藏页边距虚线与手柄；低档照旧；中档额外画水平/垂直中线。
+        if (state.guideDensity !== 'none') {
+          drawMarginGuides(ctx, rect);
+          if (state.guideDensity === 'medium') drawCenterGuides(ctx, rect);
+        }
         drawOverflow(ctx, page, rect);
         if (!actions.editingBackground()) drawPageSizeHandle(ctx, rect);
       }
@@ -187,7 +191,27 @@
           drawRoundHandle(ctx, handle.x, handle.y, 4, '#2563eb', '#ffffff');
         });
       }
-    
+
+      // 中档常驻中线：页面水平/垂直中心，与页边距虚线同风格，不画手柄、不可拖动。
+      function drawCenterGuides(ctx, rect) {
+        const s = viewport.scale;
+        const cx = rect.x + (state.project.pageSize.width / 2) * s;
+        const cy = rect.y + (state.project.pageSize.height / 2) * s;
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(37, 99, 235, 0.48)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(rect.x, cy);
+        ctx.lineTo(rect.x + rect.width, cy);
+        ctx.moveTo(cx, rect.y);
+        ctx.lineTo(cx, rect.y + rect.height);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
       function marginHandlePoints(rect) {
         const margins = state.project.margins;
         const s = viewport.scale;
@@ -800,6 +824,8 @@
       }
     
       function marginAt(screenX, screenY) {
+        // 无档隐藏页边距手柄，命中同步失效（updateCursor 与拖动入口共用此判定）。
+        if (state.guideDensity === 'none') return null;
         const rect = appCtx.viewport.pageScreenRect();
         const points = marginHandlePoints(rect);
         for (const point of points) {

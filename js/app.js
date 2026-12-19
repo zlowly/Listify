@@ -20,7 +20,10 @@
     selection: { type: 'page' },
     // 属性面板「表格」卡片聚焦的表格下标（null = 无聚焦）；chrome 据此画聚焦高亮
     focusTableIndex: null,
-    shapeTool: { active: false, target: 'content', pageId: null, preview: null, kind: 'rect' }
+    shapeTool: { active: false, target: 'content', pageId: null, preview: null, kind: 'rect' },
+    // 辅助线密度档位（仅会话内记忆）：none / low / medium；guideDensityPrev 供主按钮"恢复上次非无档"
+    guideDensity: 'low',
+    guideDensityPrev: 'low'
   };
   state.currentPageId = state.project.pages[0].id;
 
@@ -34,6 +37,36 @@
     if (SHAPE_TOOL_NAMES[kind]) state.shapeTool.kind = kind;
     updateInsertButtons();
     updateShapeToolButton();
+  }
+
+  // 辅助线密度档位（仅会话内记忆）：none / low / medium。
+  const GUIDE_DENSITY_NAMES = { none: '无', low: '低（页边距）', medium: '中（页边距+中线）' };
+  const GUIDE_DENSITY_VALUES = { none: 'none', low: 'low', medium: 'medium' };
+
+  function setGuideDensity(value) {
+    if (!GUIDE_DENSITY_VALUES[value]) return;
+    if (state.guideDensity === value) {
+      updateGuideButton();
+      return;
+    }
+    if (value !== 'none') state.guideDensityPrev = value;
+    state.guideDensity = value;
+    updateGuideButton();
+    if (ctx.viewport) ctx.viewport.scheduleRedraw(['chrome']);
+  }
+
+  // 主按钮快速开关：无档切回上次非无档（首次回默认低档），低/中档切到无档。
+  function toggleGuideDensity() {
+    if (state.guideDensity === 'none') {
+      setGuideDensity(GUIDE_DENSITY_VALUES[state.guideDensityPrev] ? state.guideDensityPrev : 'low');
+    } else {
+      setGuideDensity('none');
+    }
+  }
+
+  // 辅助线按钮态：图标、aria-label 与浮动提示随当前档位同步（标签是唯一写入点）。
+  function updateGuideButton() {
+    if (ui.syncGuideButton) ui.syncGuideButton();
   }
 
   let lastExternalDraftNotice = 0;
@@ -350,6 +383,7 @@ const viewport = {
       imageButton.title = resolved.disabled ? resolved.reason : '';
     }
     if (ui.syncToolIcons) ui.syncToolIcons();
+    if (ui.syncGuideButton) ui.syncGuideButton();
   }
 
   function updateShapeToolButton() {
@@ -1534,6 +1568,8 @@ const viewport = {
     insertImage: insertImage,
     addBackgroundText: addBackgroundText,
     updateInsertButtons: updateInsertButtons,
+    setGuideDensity: setGuideDensity,
+    toggleGuideDensity: toggleGuideDensity,
     insertTarget: insertTarget,
     insertTargetInfo: function () {
       return insertTarget(state.selection, state.project, currentPage());
@@ -1620,6 +1656,8 @@ const viewport = {
       return insertTarget(state.selection, state.project, currentPage());
     },
     setShapeToolKind: setShapeToolKind,
+    setGuideDensity: setGuideDensity,
+    toggleGuideDensity: toggleGuideDensity,
     pickFreeImage: pickFreeImage,
     handleFreeImageFile: handleFreeImageFile,
     handlePastedImages: handlePastedImages,

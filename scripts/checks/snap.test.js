@@ -260,3 +260,48 @@ test('applyDividerDelta：任一侧低于最小列宽时返回 null 且总宽不
   );
   assert.deepEqual(widths, [100, 80, 120]);
 });
+
+// 辅助线无档短路的底层依据：attachSnap 在无档时不挂 drag.snap，移动路径
+// 对空 snap 直接走自由移动，根本不调用 choose。下面的用例验证兜底层——
+// 即使候选线收集层意外返回空目标集，无 hold 的新拖拽也必然不吸附。
+test('choose：空目标集且无 hold 时恒返回 null（无档兜底）', function () {
+  const anchor = { value: 100, kind: 'block', side: 'left' };
+  assert.equal(
+    snap.choose({ anchor: anchor, targets: [], threshold: 6, release: 2 }),
+    null
+  );
+  // 空目标集 + 空 isValid 也不产生任何吸附。
+  assert.equal(
+    snap.choose({
+      anchor: anchor,
+      targets: [],
+      threshold: 6,
+      release: 2,
+      isValid: function () { return true; }
+    }),
+    null
+  );
+});
+
+test('choose：自由文字锚点与分类块共用同一选择逻辑', function () {
+  // 自由文字左边锚点吸页面左边距（目标集与分类块一致，选择规则相同）。
+  const left = snap.choose({
+    anchor: { value: 42, kind: 'block', side: 'left' },
+    targets: [target(40, snap.PRIORITY.page, { role: 'page', side: 'left' })],
+    threshold: 6,
+    release: 0
+  });
+  assert.ok(left);
+  assert.equal(left.target.value, 40);
+  assert.ok(Math.abs(left.delta - -2) < 1e-9);
+
+  // 水平中线锚点吸页面中心。
+  const center = snap.choose({
+    anchor: { value: 540, kind: 'block', side: 'center' },
+    targets: [target(542, snap.PRIORITY.page, { role: 'page', side: 'center' })],
+    threshold: 6,
+    release: 0
+  });
+  assert.ok(center);
+  assert.equal(center.target.value, 542);
+});

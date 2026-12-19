@@ -241,6 +241,7 @@
     });
     initImageSourceMenu();
     initShapeToolMenu();
+    initGuideMenu();
     const addShapeButton = document.getElementById('btn-add-shape');
     if (addShapeButton) {
       addShapeButton.addEventListener('click', function () {
@@ -507,6 +508,50 @@
       }
     });
   }
+
+  /* ---------- 辅助线密度分裂按钮 ---------- */
+  // 档位记忆仅存内存（app.js state）；菜单项即档位清单，主按钮图标从菜单 glyph 克隆。
+  const GUIDE_DENSITY_LABELS = {
+    none: '辅助线：关',
+    low: '辅助线：低（页边距）',
+    medium: '辅助线：中（页边距+中线）'
+  };
+
+  function initGuideMenu() {
+    const split = document.querySelector('.tool-split[data-split="guide"]');
+    if (!split) return;
+    const caret = split.querySelector('.caret-btn');
+    const menu = split.querySelector('.tool-flyout');
+    const toggle = split.querySelector('#btn-guide-toggle');
+    if (!caret || !menu || !toggle) return;
+    toggle.addEventListener('click', function () {
+      if (L.app && L.app.toggleGuideDensity) L.app.toggleGuideDensity();
+    });
+    bindFlyout(caret, menu, {
+      sync: function () {
+        const density = L.app && L.app.state ? L.app.state.guideDensity : 'low';
+        menu.querySelectorAll('.menu-item').forEach(function (item) {
+          item.setAttribute('aria-checked', item.dataset.density === density ? 'true' : 'false');
+        });
+      },
+      choose: function (item, done) {
+        if (!L.app || !L.app.setGuideDensity) return;
+        done();
+        L.app.setGuideDensity(item.dataset.density);
+      }
+    });
+  }
+
+  // 主按钮图标、aria-label 与浮动提示随当前档位同步（标签是唯一写入点）。
+  ui.syncGuideButton = function () {
+    const button = document.getElementById('btn-guide-toggle');
+    if (!button) return;
+    const density = L.app && L.app.state ? L.app.state.guideDensity : 'low';
+    const label = GUIDE_DENSITY_LABELS[density] || GUIDE_DENSITY_LABELS.low;
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    setInsertIcon('btn-guide-toggle', 'guide', 'density', density);
+  };
 
   ui.imageSourceLabel = imageSourceLabel;
   ui.currentImageSource = function (layer) {

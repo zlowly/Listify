@@ -119,8 +119,31 @@
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
             </button>
             <button id="btn-zoom-fit" class="icon-btn" aria-label="适应窗口">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="3" y1="22" x2="21" y2="4"></line></svg>
             </button>
+          </div>
+          <span class="toolbar-divider" aria-hidden="true"></span>
+          <div class="tool-split" data-split="guide">
+            <button id="btn-guide-toggle" class="icon-btn" aria-label="辅助线：低（页边距）">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect><line x1="12" y1="4" x2="12" y2="20"></line></svg>
+            </button>
+            <button id="btn-guide-more" class="icon-btn caret-btn" aria-label="更多辅助线密度" aria-haspopup="menu" aria-expanded="false">
+              <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+            <div class="tool-flyout" role="menu" aria-label="辅助线密度" hidden>
+              <button type="button" class="menu-item" role="menuitemradio" aria-checked="false" data-density="none">
+                <span class="check">✓</span><span class="glyph"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect><line x1="5" y1="5" x2="19" y2="19"></line><line x1="19" y1="5" x2="5" y2="19"></line></svg></span>
+                无（关闭吸附）
+              </button>
+              <button type="button" class="menu-item" role="menuitemradio" aria-checked="true" data-density="low">
+                <span class="check">✓</span><span class="glyph"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect><line x1="8" y1="4" x2="8" y2="20" stroke-dasharray="3 2"></line><line x1="16" y1="4" x2="16" y2="20" stroke-dasharray="3 2"></line></svg></span>
+                低（页边距）
+              </button>
+              <button type="button" class="menu-item" role="menuitemradio" aria-checked="false" data-density="medium">
+                <span class="check">✓</span><span class="glyph"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect><line x1="8" y1="4" x2="8" y2="20" stroke-dasharray="3 2"></line><line x1="16" y1="4" x2="16" y2="20" stroke-dasharray="3 2"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="12" y1="4" x2="12" y2="20"></line></svg></span>
+                中（页边距+中线）
+              </button>
+            </div>
           </div>
         </div>
         <div id="canvas-scroll" class="canvas-scroll">
