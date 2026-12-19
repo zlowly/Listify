@@ -663,7 +663,6 @@
       x: Math.round(size.width / 2 - 240),
       y: Math.round(size.height / 2 - 60),
       width: 480,
-      height: 120,
       text: typeof text === 'string' ? text : '双击编辑文字',
       style: normalizeStyle(copyStyle(DEFAULT_TEXT_STYLE))
     };
@@ -1290,6 +1289,18 @@
     return { from: from, to: list.length - 1 - toDisplayIndex };
   }
 
+  // 跨层插入计划：把列表外的新对象插到 targetId 的显示序「上方/下方」时对应的模型下标。
+  // placement: 'before' = 显示序中位于 target 之上（更靠顶层）；'after' = 位于 target 之下。
+  // 列表为空、目标缺失或参数非法时返回 null。
+  function planDisplayInsert(list, targetId, placement) {
+    if (!Array.isArray(list) || !list.length) return null;
+    if (placement !== 'before' && placement !== 'after') return null;
+    if (!targetId) return null;
+    const targetModelIndex = list.findIndex(function (item) { return item && item.id === targetId; });
+    if (targetModelIndex < 0) return null;
+    return placement === 'before' ? targetModelIndex + 1 : targetModelIndex;
+  }
+
   // 步进移动计划：id 在模型数组中移动 delta 位（+1 更靠顶层，-1 更靠底层）。
   // 越界或非法返回 null。
   function planStepMove(list, id, delta) {
@@ -1485,6 +1496,7 @@
     findElement: findElement,
     displayOrder: displayOrder,
     planDisplayMove: planDisplayMove,
+    planDisplayInsert: planDisplayInsert,
     planStepMove: planStepMove,
     moveItem: moveItem,
     ensureAssetMeta: ensureAssetMeta,

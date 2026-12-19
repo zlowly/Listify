@@ -439,6 +439,31 @@ test('图层顺序：planDisplayMove 不修改入参（计划阶段无副作用�
   assert.deepEqual(plain(list), snapshot);
 });
 
+test('图层顺序：planDisplayInsert 换算 before/after 的模型插入下标', function () {
+  const list = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  // 显示序为 [c,b,a]：模型下标 0 = a（最底）、2 = c（最顶）
+  // 插到 c 上方 = 最顶层 = 模型下标 3（末尾）
+  assert.equal(model.planDisplayInsert(list, 'c', 'before'), 3);
+  // 插到 c 下方 = 模型下标 2
+  assert.equal(model.planDisplayInsert(list, 'c', 'after'), 2);
+  // 插到 a 上方 = 模型下标 1
+  assert.equal(model.planDisplayInsert(list, 'a', 'before'), 1);
+  // 插到 a 下方 = 最底层 = 模型下标 0
+  assert.equal(model.planDisplayInsert(list, 'a', 'after'), 0);
+});
+
+test('图层顺序：planDisplayInsert 空列表、缺失目标与非法参数返回 null 且不改入参', function () {
+  const list = [{ id: 'a' }, { id: 'b' }];
+  const snapshot = JSON.parse(JSON.stringify(list));
+  assert.equal(model.planDisplayInsert([], 'a', 'before'), null);
+  assert.equal(model.planDisplayInsert(null, 'a', 'before'), null);
+  assert.equal(model.planDisplayInsert(list, 'zzz', 'before'), null);
+  assert.equal(model.planDisplayInsert(list, 'a', 'above'), null);
+  assert.equal(model.planDisplayInsert(list, 'a'), null);
+  assert.equal(model.planDisplayInsert(list, '', 'before'), null);
+  assert.deepEqual(plain(list), snapshot);
+});
+
 test('图层顺序：planStepMove 步进与越界', function () {
   const list = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
   // +1 更靠顶层
@@ -724,7 +749,8 @@ test('背景文字：创建固定坐标条目，样式独立不继承', function
   assert.equal(item.x, Math.round(project.pageSize.width / 2 - 240));
   assert.equal(item.y, Math.round(project.pageSize.height / 2 - 60));
   assert.equal(item.width, 480);
-  assert.equal(item.height, 120);
+  // 背景文字不持久化高度，高度由文字布局实时推导。
+  assert.equal('height' in item, false);
   // 默认样式来自 DEFAULT_TEXT_STYLE 的独立拷贝，不带引用。
   assert.equal(item.style.fontSize, model.DEFAULT_TEXT_STYLE.fontSize);
   item.style.fontSize = 12;

@@ -214,6 +214,16 @@
         drag.snapHold = { x: null, y: null };
       }
 
+      // 背景文字（含跨层转入的背景条目）与内容自由文字共用同一吸附目标集；
+      // 文字高度取统一几何（layoutText 实时推导），背景文字无持久化 height。
+      function attachBackgroundTextSnap(drag, page, item, bounds) {
+        if (!item || item.kind !== 'text') return;
+        // 无档：不挂吸附上下文，移动/改宽路径对空 snap 自然不吸附、不显示参考线。
+        if (state.guideDensity === 'none') return;
+        drag.snap = buildSnapContext(page, item, { bounds: bounds });
+        drag.snapHold = { x: null, y: null };
+      }
+
       function chooseSnapAnchors(anchors, targets, context, hold, isValid) {
         let best = null;
         for (let i = 0; i < anchors.length; i += 1) {
@@ -346,6 +356,57 @@
           }, context.pageRect));
         }
         return { x: finalX, y: finalY };
+      }
+
+      // 背景文字改宽吸附：与内容文字一致，仅左右边缘锚点（背景文字无表格）。
+      function applyBackgroundTextWidthSnap(drag, side, dx) {
+        const context = drag.snap;
+        const start = drag.startBounds;
+        const pageWidth = state.project.pageSize.width;
+        const anchors = [{
+          id: side === 'e' ? 'block-right' : 'block-left',
+          value: side === 'e' ? start.x + start.width + dx : start.x + dx,
+          kind: 'block',
+          side: side === 'e' ? 'right' : 'left',
+          margin: 0
+        }];
+        const isValid = function (anchor, target) {
+          const width = snap.widthFromEdge({
+            side: side,
+            kind: 'block',
+            target: target.value,
+            elementX: start.x,
+            elementRight: start.x + start.width,
+            margin: Number(anchor.margin) || 0
+          });
+          return Number.isFinite(width) && width >= 80 && width <= pageWidth * 3;
+        };
+        const result = chooseSnapAnchors(anchors, context.targets.x, context, drag.snapHold.x, isValid);
+        if (!result) {
+          drag.snapHold.x = null;
+          surface.snapGuides = [];
+          return null;
+        }
+        const width = snap.widthFromEdge({
+          side: side,
+          kind: 'block',
+          target: result.target.value,
+          elementX: start.x,
+          elementRight: start.x + start.width,
+          margin: Number(result.anchor.margin) || 0
+        });
+        if (!Number.isFinite(width)) {
+          drag.snapHold.x = null;
+          surface.snapGuides = [];
+          return null;
+        }
+        drag.snapHold.x = result;
+        const finalWidth = clamp(width, 80, pageWidth * 3);
+        const finalX = side === 'e' ? start.x : start.x + start.width - finalWidth;
+        surface.snapGuides = [makeSnapGuide('x', result, {
+          x: finalX, y: start.y, width: finalWidth, height: start.height
+        }, context.pageRect)];
+        return { x: finalX, width: finalWidth };
       }
 
       function widthAnchors(drag, side, dx) {
@@ -559,7 +620,12 @@
           if (surface.drag.element && surface.drag.element.type === 'category') {
             attachSnap(surface.drag, page, surface.drag.element, { bounds: surface.drag.startBounds });
           }
-          actions.pushUndo(surface.drag.background ? '调整背景图片' : '调整元素大小');
+          // 背景文字改宽与内容文字一致挂接吸附（背景图形/图片不吸附）。
+          if (surface.drag.background && surface.drag.image && surface.drag.image.kind === 'text') {
+            attachBackgroundTextSnap(surface.drag, page, surface.drag.image, surface.drag.startBounds);
+          }
+          const backgroundKind = surface.drag.background && surface.drag.image ? surface.drag.image.kind : '';
+          actions.pushUndo(backgroundKind === 'text' ? '调整背景文字' : (surface.drag.background ? '调整背景图片' : '调整元素大小'));
           beginPointer(event);
           return;
         }
@@ -645,7 +711,16 @@
               startX: backgroundPriority.item.x,
               startY: backgroundPriority.item.y
             };
-            actions.pushUndo(backgroundPriority.item.kind === 'shape' ? '移动背景图形' : '移动背景图片');
+            // 背景文字拖拽吸附：锚点取统一几何（文字高度实时推导）。
+            // startBounds 供 applyMoveSnap 计算锚点（背景图形/图片不挂吸附,不影响原路径）。
+            if (backgroundPriority.item.kind === 'text') {
+              const bgBounds = actions.backgroundItemBounds(backgroundPriority.item);
+              surface.drag.startBounds = bgBounds;
+              attachBackgroundTextSnap(surface.drag, page, backgroundPriority.item, bgBounds);
+            }
+            actions.pushUndo(backgroundPriority.item.kind === 'shape'
+              ? '移动背景图形'
+              : (backgroundPriority.item.kind === 'text' ? '移动背景文字' : '移动背景图片'));
             beginPointer(event);
             return;
           }
@@ -690,7 +765,16 @@
               startX: item.x,
               startY: item.y
             };
-            actions.pushUndo(item.kind === 'shape' ? '移动背景图形' : '移动背景图片');
+            // 背景文字拖拽吸附：锚点取统一几何（文字高度实时推导）。
+            // startBounds 供 applyMoveSnap 计算锚点（背景图形/图片不挂吸附,不影响原路径）。
+            if (item.kind === 'text') {
+              const bgBounds = actions.backgroundItemBounds(item);
+              surface.drag.startBounds = bgBounds;
+              attachBackgroundTextSnap(surface.drag, page, item, bgBounds);
+            }
+            actions.pushUndo(item.kind === 'shape'
+              ? '移动背景图形'
+              : (item.kind === 'text' ? '移动背景文字' : '移动背景图片'));
             beginPointer(event);
             return;
           }
@@ -797,8 +881,19 @@
         }
     
         if (surface.drag.type === 'move-background') {
-          surface.drag.image.x = Math.round(surface.drag.startX + dx);
-          surface.drag.image.y = Math.round(surface.drag.startY + dy);
+          const drag = surface.drag;
+          let x = drag.startX + dx;
+          let y = drag.startY + dy;
+          // 背景文字拖拽吸附：与内容文字移动一致（Alt 临时禁用吸附）。
+          if (drag.snap) {
+            const snapped = applyMoveSnap(drag, x, y);
+            x = snapped.x;
+            y = snapped.y;
+          } else {
+            surface.snapGuides = [];
+          }
+          drag.image.x = Math.round(x);
+          drag.image.y = Math.round(y);
           appCtx.viewport.scheduleRedraw(['bg', 'overlay']);
           return;
         }
@@ -914,6 +1009,31 @@
         if (surface.drag.background) {
           const item = surface.drag.image;
           const start = surface.drag.startBounds;
+          if (item.kind === 'text') {
+            // 背景文字只通过左右手柄改宽：不改动高度与旋转，高度始终由文字布局实时推导
+            const maxWidth = state.project.pageSize.width * 3;
+            let width;
+            let x;
+            // 背景文字改宽吸附：与内容文字改宽一致（Alt 临时禁用吸附）。
+            const snapped = surface.drag.snap && !surface.drag.altKey
+              ? applyBackgroundTextWidthSnap(surface.drag, surface.drag.handle === 'e' ? 'e' : 'w', dx)
+              : null;
+            if (snapped) {
+              x = snapped.x;
+              width = snapped.width;
+            } else if (surface.drag.handle === 'e') {
+              width = clamp(start.width + dx, 80, maxWidth);
+              x = start.x;
+            } else {
+              const right = start.x + start.width;
+              width = clamp(start.width - dx, 80, maxWidth);
+              x = right - width;
+            }
+            if (!snapped) surface.snapGuides = [];
+            item.x = Math.round(x);
+            item.width = Math.round(width);
+            return;
+          }
           const isShape = item.kind === 'shape';
           const next = model.computeImageResize(
             { x: start.x, y: start.y, width: start.width, height: start.height, rotation: item.rotation },
@@ -1136,7 +1256,7 @@
           finished.image.x = Math.round(finished.image.x);
           finished.image.y = Math.round(finished.image.y);
           finished.image.width = Math.round(finished.image.width);
-          finished.image.height = Math.round(finished.image.height);
+          if (finished.image.kind !== 'text') finished.image.height = Math.round(finished.image.height);
         }
         if (finished.type === 'move' && finished.element) {
           finished.element.x = Math.round(finished.element.x);

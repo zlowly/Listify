@@ -97,6 +97,29 @@
     return visibleBoxForFrame(frame, imageNatural(img), cropOf(image), image.rotation);
   }
 
+  // 背景条目统一几何（选择框/手柄/命中/拖拽共用）：
+  // 图形与文字使用固定矩形，文字高度始终由文字布局实时推导，不读取持久化的 height；
+  // 图片优先按已加载位图返回可见矩形，未加载时退回 fit 几何。
+  function backgroundItemBounds(item, pageSize) {
+    if (!item) return { x: 0, y: 0, width: 0, height: 0 };
+    if (item.kind === 'shape') {
+      return { x: item.x || 0, y: item.y || 0, width: item.width || 0, height: item.height || 0 };
+    }
+    if (item.kind === 'text') {
+      return {
+        x: item.x || 0,
+        y: item.y || 0,
+        width: item.width || 0,
+        height: layout.layoutText(item).height
+      };
+    }
+    const project = L.app && L.app.state && L.app.state.project;
+    const size = pageSize || (project && project.pageSize) || { width: 0, height: 0 };
+    const loaded = item.assetId ? L.assets.getCachedImage(item.assetId) : null;
+    if (!loaded) return backgroundImageRect(size, item, null);
+    return backgroundVisibleRect(size, item, loaded);
+  }
+
   // 图片处理缓存：模糊、调色与渐隐一次烘焙，缓存命中后每帧只是一次 drawImage。
   // 拖拽图片只改变位置时缓存可命中；尺寸按 64px 分桶，缩放时仅跨桶才重建。
   const PROCESSED_CACHE_BUCKET = 64;
@@ -1034,10 +1057,8 @@
       if (!item) continue;
       let rect;
       let visible = null;
-      if (item.kind === 'shape') {
-        rect = { x: item.x, y: item.y, width: item.width, height: item.height };
-      } else if (item.kind === 'text') {
-        rect = { x: item.x, y: item.y, width: item.width, height: item.height };
+      if (item.kind === 'shape' || item.kind === 'text') {
+        rect = backgroundItemBounds(item, pageSize);
       } else {
         if (!item.assetId) continue;
         const img = L.assets.getCachedImage(item.assetId);
@@ -1054,8 +1075,9 @@
       if (item.kind === 'shape') {
         hit = shape.shapeContains(item, local.x, local.y);
       } else if (item.kind === 'text') {
-        hit = Math.abs(local.x - centerX) <= rect.width / 2 &&
-          Math.abs(local.y - centerY) <= rect.height / 2;
+        // local 已相对条目中心并反向旋转，可直接与半边尺寸比较
+        hit = Math.abs(local.x) <= rect.width / 2 &&
+          Math.abs(local.y) <= rect.height / 2;
       } else {
         const visibleX = visible.x + visible.width / 2 - centerX;
         const visibleY = visible.y + visible.height / 2 - centerY;
@@ -1108,6 +1130,7 @@
     backgroundImageRect: backgroundImageRect,
     backgroundVisibleRect: backgroundVisibleRect,
     backgroundVisibleBox: backgroundVisibleBox,
+    backgroundItemBounds: backgroundItemBounds,
     elementVisibleRect: elementVisibleRect,
     elementVisibleBox: elementVisibleBox,
     elementVisibleLocalRect: elementVisibleLocalRect,

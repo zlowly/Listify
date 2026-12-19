@@ -103,9 +103,9 @@
         if (typeof item.text !== 'string' || !item.style) {
           fail(itemLabel + '的文字内容或样式无效。');
         }
+        // 背景文字不持久化 height，高度始终由文字布局实时推导
         if (!isFiniteNumber(item.x) || !isFiniteNumber(item.y) ||
-            !isFiniteNumber(item.width) || item.width <= 0 ||
-            !isFiniteNumber(item.height) || item.height <= 0) {
+            !isFiniteNumber(item.width) || item.width <= 0) {
           fail(itemLabel + '的矩形无效。');
         }
         return;
@@ -568,7 +568,6 @@
     defaults.x = Number(raw.x) || 0;
     defaults.y = Number(raw.y) || 0;
     defaults.width = Number(raw.width) || defaults.width;
-    defaults.height = Number(raw.height) || defaults.height;
     defaults.text = typeof raw.text === 'string' ? raw.text : defaults.text;
     defaults.style = raw.style && typeof raw.style === 'object'
       ? L.model.normalizeStyle(raw.style)

@@ -243,13 +243,7 @@ const viewport = {
   }
 
   function backgroundItemBounds(item) {
-    if (!item) return { x: 0, y: 0, width: 0, height: 0 };
-    if (item.kind === 'shape' || item.kind === 'text') {
-      return { x: item.x, y: item.y, width: item.width, height: item.height };
-    }
-    const loaded = item.assetId ? L.assets.getCachedImage(item.assetId) : null;
-    if (!loaded) return renderer.backgroundImageRect(state.project.pageSize, item, null);
-    return renderer.backgroundVisibleRect(state.project.pageSize, item, loaded);
+    return renderer.backgroundItemBounds(item, state.project.pageSize);
   }
 
   function backgroundImageBounds(image) {
@@ -657,9 +651,10 @@ const viewport = {
     return true;
   }
 
-  // 跨层移动：内容元素移入背景层（追加到条目列表末尾 = 最上层），一条撤销。
+  // 跨层移动：内容元素移入背景层；省略 anchor 时追加到条目列表末尾（最上层）。
+  // anchor = { id, placement } 表示插入到指定背景条目子行上/下方。
   // 被覆盖页在 model 转换入口已被拦截，这里只负责 toast 与撤销边界。
-  function moveLayerToBackground(id) {
+  function moveLayerToBackground(id, anchor) {
     const page = currentPage();
     if (!page || !Array.isArray(page.elements)) return false;
     const index = page.elements.findIndex(function (item) { return item && item.id === id; });
@@ -673,16 +668,25 @@ const viewport = {
     pushUndo('移动图层到背景层');
     page.elements.splice(index, 1);
     page.background.items = page.background.items || [];
-    page.background.items.push(converted.value);
+    // 源对象在内容列表、目标在背景列表，两列表本就互不包含；
+    // planDisplayInsert 按目标列表显示序换算模型插入下标，缺省追加末尾（最上层）。
+    const targetList = page.background.items;
+    let insertIndex = targetList.length;
+    if (anchor && anchor.id) {
+      const planned = model.planDisplayInsert(targetList, anchor.id, anchor.placement);
+      if (planned != null) insertIndex = planned;
+    }
+    targetList.splice(insertIndex, 0, converted.value);
     state.selection = { type: 'backgroundItem', itemId: id };
     ui.renderAll();
     ui.toast('已移入背景层。');
     return true;
   }
 
-  // 跨层移动：背景条目移出成为内容元素（追加到 elements 末尾 = 内容层最上层）。
+  // 跨层移动：背景条目移出成为内容元素；省略 anchor 时追加到 elements 末尾（内容层最上层）。
+  // anchor = { id, placement } 表示插入到指定内容行上/下方。
   // 响应式 fit 条目需要已加载位图算实际呈现矩形，取不到时固化为整页矩形。
-  function moveBackgroundItemToContent(itemId) {
+  function moveBackgroundItemToContent(itemId, anchor) {
     const page = currentPage();
     if (!page || !Array.isArray(page.elements)) return false;
     const items = Array.isArray(page.background.items) ? page.background.items : (page.background.images || []);
@@ -704,7 +708,14 @@ const viewport = {
     }
     pushUndo('移出背景层');
     items.splice(index, 1);
-    page.elements.push(converted.value);
+    // 源条目已移出背景列表，内容列表未被本次操作改动，
+    // 直接按内容列表的显示序换算插入下标即可。
+    let insertIndex = page.elements.length;
+    if (anchor && anchor.id) {
+      const planned = model.planDisplayInsert(page.elements, anchor.id, anchor.placement);
+      if (planned != null) insertIndex = planned;
+    }
+    page.elements.splice(insertIndex, 0, converted.value);
     state.selection = { type: 'element', id: itemId };
     ui.renderAll();
     ui.toast('已移出背景层。');

@@ -612,16 +612,23 @@
           lineEndpointPoints(item).forEach(function (handle) {
             drawRoundHandle(ctx, handle.x, handle.y, 5, '#2563eb', '#ffffff');
           });
+        } else if (item.kind === 'text') {
+          // 背景文字与内容自由文字一致：只提供左/右宽度手柄，无旋转手柄
+          handlePoints(bounds, { type: 'text' }).forEach(function (handle) {
+            drawSquareHandle(ctx, handle.x, handle.y, 8, '#2563eb', '#ffffff');
+          });
         } else {
           imageHandlePoints(box).forEach(function (handle) {
             drawSquareHandle(ctx, handle.x, handle.y, 8, '#2563eb', '#ffffff');
           });
         }
-        const rp = rotateHandlePoint(box);
-        drawRotateHandle(ctx, rp);
-        if (surface.drag && surface.drag.type === 'rotate' && surface.drag.background) {
-          drawRotateBadge(ctx, rp, surface.drag.liveAngle || 0);
-          drawPivotCross(ctx, surface.drag.center);
+        if (item.kind !== 'text') {
+          const rp = rotateHandlePoint(box);
+          drawRotateHandle(ctx, rp);
+          if (surface.drag && surface.drag.type === 'rotate' && surface.drag.background) {
+            drawRotateBadge(ctx, rp, surface.drag.liveAngle || 0);
+            drawPivotCross(ctx, surface.drag.center);
+          }
         }
         ctx.restore();
         if (item.kind === 'image' && img && model.hasCrop(item)) {
@@ -733,14 +740,16 @@
           const img = backgroundItem.kind === 'image' && backgroundItem.assetId
             ? L.assets.getCachedImage(backgroundItem.assetId)
             : null;
-          const box = backgroundItem.kind === 'shape'
+          const box = backgroundItem.kind === 'shape' || backgroundItem.kind === 'text'
             ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height, rotation: backgroundItem.rotation }
             : (renderer.backgroundVisibleBox(state.project.pageSize, backgroundItem, img) || {
               x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height, rotation: backgroundItem.rotation
             });
-          const rpBg = rotateHandlePoint(box);
-          if (rpBg && Math.abs(screenX - rpBg.handle.x) <= ROTATE_HANDLE_HIT && Math.abs(screenY - rpBg.handle.y) <= ROTATE_HANDLE_HIT) {
-            return { type: 'rotate-background', item: backgroundItem, image: backgroundItem, cursor: ROTATE_CURSOR };
+          if (backgroundItem.kind !== 'text') {
+            const rpBg = rotateHandlePoint(box);
+            if (rpBg && Math.abs(screenX - rpBg.handle.x) <= ROTATE_HANDLE_HIT && Math.abs(screenY - rpBg.handle.y) <= ROTATE_HANDLE_HIT) {
+              return { type: 'rotate-background', item: backgroundItem, image: backgroundItem, cursor: ROTATE_CURSOR };
+            }
           }
           if (backgroundItem.kind === 'shape' && backgroundItem.shape === 'line') {
             for (const point of lineEndpointPoints(backgroundItem)) {
@@ -756,7 +765,10 @@
             }
             return null;
           }
-          for (const point of imageHandlePoints(box)) {
+          const bgHandlePoints = backgroundItem.kind === 'text'
+            ? handlePoints(bounds, { type: 'text' })
+            : imageHandlePoints(box);
+          for (const point of bgHandlePoints) {
             if (Math.abs(screenX - point.x) <= 8 && Math.abs(screenY - point.y) <= 8) {
               return {
                 type: 'resize-background',

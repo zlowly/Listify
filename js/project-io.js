@@ -179,8 +179,21 @@
     };
   }
 
+  function serializeBackgroundText(item) {
+    return {
+      id: item.id,
+      kind: 'text',
+      x: Number(item.x) || 0,
+      y: Number(item.y) || 0,
+      width: Number(item.width) || 0,
+      text: item.text,
+      style: serializeStyle(item.style)
+    };
+  }
+
   function serializeBackgroundItem(item) {
     if (item.kind === 'shape') return serializeShape(item, { kind: 'shape' });
+    if (item.kind === 'text') return serializeBackgroundText(item);
     return serializeBackgroundImage(item);
   }
 

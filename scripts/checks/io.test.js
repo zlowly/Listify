@@ -137,11 +137,65 @@ test('背景文字条目：v5 校验通过', function () {
     x: 100,
     y: 200,
     width: 480,
-    height: 120,
     text: '底纹文字',
     style: { fontFamily: 'sans-serif', fontSize: 48, color: '#111827' }
   });
   assert.deepEqual(errorsOf(raw), { ok: true, errors: [] });
+});
+
+test('背景文字条目：旧 height 字段可容忍且加载后不保留 height', async function () {
+  const raw = validRaw();
+  raw.pages[0].background.items.push({
+    id: 'bgtext-legacy',
+    kind: 'text',
+    x: 10,
+    y: 20,
+    width: 300,
+    height: 999,
+    text: '旧背景文字',
+    style: { fontFamily: 'sans-serif', fontSize: 36, color: '#111827' }
+  });
+  assert.deepEqual(errorsOf(raw), { ok: true, errors: [] });
+
+  raw.assets = []; // 跳过图片解码，只关心背景文字归一化
+  const built = await io.buildProject(raw);
+  const item = built.project.pages[0].background.items.find(function (entry) {
+    return entry.id === 'bgtext-legacy';
+  });
+  assert.ok(item);
+  assert.equal(item.kind, 'text');
+  assert.equal('height' in item, false);
+  assert.equal(item.text, '旧背景文字');
+});
+
+test('serializeProjectStructure：背景文字导出不含 height 且往返可还原', async function () {
+  const project = model.createDefaultProject();
+  const item = model.createBackgroundText(project, '底纹文字');
+  item.id = 'bgtext-rt';
+  item.x = 100;
+  item.y = 200;
+  item.width = 420;
+  item.style.fontSize = 42;
+  project.pages[0].background.items.push(item);
+
+  const structure = plain(io.serializeProjectStructure(project));
+  const serialized = structure.pages[0].background.items.find(function (entry) {
+    return entry.id === 'bgtext-rt';
+  });
+  assert.equal(serialized.kind, 'text');
+  assert.equal('height' in serialized, false);
+  assert.equal(serialized.text, '底纹文字');
+  assert.equal(serialized.width, 420);
+  assert.equal(serialized.style.fontSize, 42);
+
+  const built = await io.buildProject(structure);
+  const restored = built.project.pages[0].background.items.find(function (entry) {
+    return entry.id === 'bgtext-rt';
+  });
+  assert.equal(restored.kind, 'text');
+  assert.equal('height' in restored, false);
+  assert.equal(restored.text, '底纹文字');
+  assert.equal(restored.width, 420);
 });
 
 test('validateProject：背景文字条目缺内容或矩形无效时报错', function () {

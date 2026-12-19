@@ -706,23 +706,47 @@
     clearLayerDropCues();
   }
 
-  /* 合法落点返回目标描述：{ type:'item', id } 同列表换序 或 { type:'layer', layer } 跨层移动；
-     背景集行、bgGlobal 行、同层组头行与跨列表条目行一律不是落点。 */
+  /* 合法落点返回目标描述：
+     - { type:'item', id, cross:false } 同列表换序；
+     - { type:'item', id, cross:true } 跨列表任意条目行的前半/后半插入；
+     - { type:'layer', layer } 跨层落到对侧分组头行（置顶）。
+     同层组头行、bgGlobal 行、被全局背景覆盖页的跨层、歌单分类区块移向背景侧一律不是落点。 */
   function layerDropTargetId(row, drag) {
     if (!drag) return null;
     const kind = row.getAttribute('data-layer-kind');
-    // 跨层：内容行拖到背景组头行（bgSet），或背景条目拖到内容层组头行（contentLayer）
-    if (drag.kind === 'element' && kind === 'bgSet') return { type: 'layer', layer: 'background' };
-    if (drag.kind === 'bgItem' && kind === 'contentLayer') return { type: 'layer', layer: 'content' };
-    // 同列表换序：来源与落点必须同一列表且非自身
-    if (kind !== drag.kind) return null;
-    if (kind === 'element') {
-      const id = row.getAttribute('data-layer-id');
-      return id && id !== drag.id ? { type: 'item', id: id } : null;
+    const page = L.app.currentPage();
+    if (!page) return null;
+    if (drag.kind === 'element') {
+      // 同列表换序（含歌单分类区块）
+      if (kind === 'element') {
+        const id = row.getAttribute('data-layer-id');
+        return id && id !== drag.id ? { type: 'item', id: id, cross: false } : null;
+      }
+      // 跨层到背景：分类块不可进入背景层；被覆盖页拒绝
+      const element = page.elements.find(function (item) { return item && item.id === drag.id; });
+      if (!element || element.type === 'category') return null;
+      if (!model.canEditPageBackground(L.app.state.project, page)) return null;
+      if (kind === 'bgSet') return { type: 'layer', layer: 'background' };
+      if (kind === 'bgItem') {
+        const id = row.getAttribute('data-bg-item');
+        return id ? { type: 'item', id: id, cross: true } : null;
+      }
+      return null;
     }
-    if (kind === 'bgItem') {
-      const id = row.getAttribute('data-bg-item');
-      return id && id !== drag.id ? { type: 'item', id: id } : null;
+    if (drag.kind === 'bgItem') {
+      // 同列表换序
+      if (kind === 'bgItem') {
+        const id = row.getAttribute('data-bg-item');
+        return id && id !== drag.id ? { type: 'item', id: id, cross: false } : null;
+      }
+      // 跨层到内容：被覆盖页拒绝
+      if (!model.canEditPageBackground(L.app.state.project, page)) return null;
+      if (kind === 'contentLayer') return { type: 'layer', layer: 'content' };
+      if (kind === 'element') {
+        const id = row.getAttribute('data-layer-id');
+        return id ? { type: 'item', id: id, cross: true } : null;
+      }
+      return null;
     }
     return null;
   }
@@ -810,8 +834,6 @@
       const realIndex = page.elements.length - 1 - reverseIndex;
       const selected = selection.type === 'element' && selection.id === element.id;
       const imageNumber = imageNumbers.get(element.id) || 0;
-      // 歌单分类区块永不跨层（白名单：image/text/shape 才可拖拽与跨层）
-      const canCrossLayer = element.type === 'image' || element.type === 'text' || element.type === 'shape';
       let icon = '▤';
       let name = '元素';
       let sub = '';
@@ -842,15 +864,12 @@
       const label = name + (imageNumber ? ' ' + imageNumber : '');
       rows.push('<div class="layer-row layer-element-row' + (selected ? ' selected' : '') +
         '" data-layer-kind="element" data-layer-id="' + esc(element.id) + '">' +
-        '<button type="button" class="layer-row-main" draggable="' + (canCrossLayer ? 'true' : 'false') + '"' + (cropTitle ? ' title="' + esc(cropTitle) + '"' : '') + ' aria-label="' +
-          esc(label + '，' + sub + '，拖动可调整层级' + (canCrossLayer ? '，可拖到背景层' : '')) + '">' +
+        '<button type="button" class="layer-row-main" draggable="true"' + (cropTitle ? ' title="' + esc(cropTitle) + '"' : '') + ' aria-label="' +
+          esc(label + '，' + sub + '，拖动可调整层级') + '">' +
         '<span class="layer-icon" aria-hidden="true">' + icon + '</span>' +
         '<span class="layer-name">' + esc(label) + '<span class="layer-sub"> ' + esc(sub) + '</span></span>' +
         '</button>' +
         '<span class="row-actions">' +
-        (canCrossLayer ? (L.app.canEditPageBackground(page)
-          ? '<button class="icon-btn" type="button" data-cross-move="to-background" title="移入背景层" aria-label="移入背景层">⇩</button>'
-          : '<button class="icon-btn" type="button" data-cross-move="to-background" disabled title="全局背景生效中，请先取消全局背景" aria-label="移入背景层">⇩</button>') : '') +
         '<button class="icon-btn" type="button" data-layer-move="' + realIndex + ':-1" title="下移一层" aria-label="下移一层"' +
         (realIndex === 0 ? ' disabled' : '') + '>↓</button>' +
         '<button class="icon-btn" type="button" data-layer-move="' + realIndex + ':1" title="上移一层" aria-label="上移一层"' +
@@ -925,7 +944,6 @@
             '<span class="layer-sub"> ' + esc(sub) + '</span></span>' +
           '</button>' +
           '<span class="row-actions">' +
-          '<button class="icon-btn" type="button" data-cross-move="to-content" title="移出背景层" aria-label="移出背景层">⇧</button>' +
           '<button class="icon-btn" type="button" data-bg-move="' + esc(item.id) + ':-1" title="下移一层" aria-label="下移一层"' +
           (realIndex === 0 ? ' disabled' : '') + '>↓</button>' +
           '<button class="icon-btn" type="button" data-bg-move="' + esc(item.id) + ':1" title="上移一层" aria-label="上移一层"' +
@@ -1025,7 +1043,13 @@
         const rect = row.getBoundingClientRect();
         const placement = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
         if (drag.kind === 'element') {
-          L.app.moveLayerTo(drag.id, target.id, placement);
+          if (target.cross) {
+            L.app.moveLayerToBackground(drag.id, { id: target.id, placement: placement });
+          } else {
+            L.app.moveLayerTo(drag.id, target.id, placement);
+          }
+        } else if (target.cross) {
+          L.app.moveBackgroundItemToContent(drag.id, { id: target.id, placement: placement });
         } else {
           L.app.moveBackgroundItemTo(drag.id, target.id, placement);
         }
@@ -1045,18 +1069,6 @@
         L.app.moveBackgroundItem(parts[0], Number(parts[1]));
       });
     });
-    ui.els.layerPanel.querySelectorAll('[data-cross-move]').forEach(function (button) {
-      button.addEventListener('click', function (event) {
-        event.stopPropagation();
-        const row = button.closest('.layer-row');
-        const direction = button.getAttribute('data-cross-move');
-        if (direction === 'to-background') {
-          L.app.moveLayerToBackground(row.getAttribute('data-layer-id'));
-        } else {
-          L.app.moveBackgroundItemToContent(row.getAttribute('data-bg-item'));
-        }
-      });
-    });
   };
 
   ui.updateSelectionLabel = function () {
@@ -1070,7 +1082,7 @@
       const item = L.app.selectedBackgroundItem ? L.app.selectedBackgroundItem() : null;
       label = item && item.kind === 'shape'
         ? '图形 · ' + L.shape.displayName(item)
-        : '背景图片';
+        : (item && item.kind === 'text' ? '背景文字' : '背景图片');
     }
     if (selection.type === 'element') {
       const found = page ? page.elements.find(function (element) { return element.id === selection.id; }) : null;
