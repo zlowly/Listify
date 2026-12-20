@@ -706,6 +706,111 @@
     clearLayerDropCues();
   }
 
+  /* ---------- 拖拽落位重排动画（FLIP + 跨列表淡入） ----------
+     仅在拖拽成功落位时由 pendingReorderAnim 触发；renderAll 常规路径不置位，
+     撤销/切页/增删页因此天然不播放。reduced-motion 在播放前显式跳过。 */
+  const FLIP_DURATION_MS = 160; /* 略大于 CSS 的 0.15s，保证清理晚于过渡结束 */
+  let pendingReorderAnim = null;     /* null | 'same-list' | 'cross-layer' */
+  let pendingReorderDragId = null;   /* 跨层时被拖行 id，用于目标列表淡入定位 */
+  let activeFlipCleanup = null;     /* 上一次未完成的动画清理函数，重入时先调用 */
+  const flipPositions = new Map();   /* 重渲染前采集的行 id → rect.top */
+
+  /* 减少动效偏好：JS 侧显式判断，命中则不跑采集/配对/定时器（CSS 全局兜底为第二层） */
+  function prefersReducedMotion() {
+    return typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  /* 行身份键：内容行用 data-layer-id，背景条目子行用 data-bg-item */
+  function layerRowKey(row) {
+    return row.getAttribute('data-layer-id') || row.getAttribute('data-bg-item') || null;
+  }
+
+  /* 重渲染前采集各 .layer-row 的 Y 坐标（innerHTML 重建后节点全部销毁，故须先采集） */
+  function captureLayerRowPositions() {
+    if (activeFlipCleanup) { activeFlipCleanup(); activeFlipCleanup = null; }
+    flipPositions.clear();
+    if (!ui.els.layerPanel) return;
+    ui.els.layerPanel.querySelectorAll('.layer-row').forEach(function (row) {
+      const key = layerRowKey(row);
+      if (key) flipPositions.set(key, row.getBoundingClientRect().top);
+    });
+  }
+
+  /* 清理一次动画：移除过渡/淡入类与内联 transform，解除重入引用 */
+  function makeFlipCleanup(rows) {
+    return function () {
+      rows.forEach(function (row) {
+        row.classList.remove('flip-play', 'fade-in');
+        row.style.transform = '';
+        row.style.willChange = '';
+      });
+      if (activeFlipCleanup === rows.__cleanup) activeFlipCleanup = null;
+    };
+  }
+
+  /* 重渲染后播放：按 id 配对计算 delta，反向 translateY → reflow → 过渡归零。
+     mode 'cross-layer' 时额外给被拖行（pendingReorderDragId）加 .fade-in 淡入。 */
+  function playFlipAnim(mode) {
+    if (activeFlipCleanup) { activeFlipCleanup(); activeFlipCleanup = null; }
+    if (!ui.els.layerPanel || !flipPositions.size) { flipPositions.clear(); return; }
+    if (prefersReducedMotion()) { flipPositions.clear(); return; }
+
+    const moved = [];
+    const fadeRows = [];
+    ui.els.layerPanel.querySelectorAll('.layer-row').forEach(function (row) {
+      const key = layerRowKey(row);
+      if (!key) return;
+      if (mode === 'cross-layer' && key === pendingReorderDragId) {
+        row.classList.add('fade-in');
+        fadeRows.push(row);
+        return;
+      }
+      const oldTop = flipPositions.get(key);
+      if (oldTop == null) return;
+      const delta = oldTop - row.getBoundingClientRect().top;
+      if (Math.abs(delta) < 0.5) return; /* 位置未变（含目标列表静止行）不施加偏移 */
+      row.style.transform = 'translateY(' + delta + 'px)';
+      row.style.willChange = 'transform';
+      moved.push(row);
+    });
+    flipPositions.clear();
+    if (!moved.length && !fadeRows.length) return;
+
+    /* 强制 reflow，确保反向偏移已提交，再加过渡归零（FLIP 的 Invert→Play） */
+    void ui.els.layerPanel.offsetHeight;
+    moved.forEach(function (row) { row.classList.add('flip-play'); });
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        moved.forEach(function (row) { row.style.transform = 'translateY(0)'; });
+      });
+    });
+
+    const rows = moved.concat(fadeRows);
+    const cleanup = makeFlipCleanup(rows);
+    rows.__cleanup = cleanup;
+    activeFlipCleanup = cleanup;
+    let done = false;
+    function finish() {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      cleanup();
+    }
+    const timer = setTimeout(finish, FLIP_DURATION_MS);
+    rows.forEach(function (row) {
+      row.addEventListener('transitionend', function onEnd(e) {
+        if (e.propertyName !== 'transform') return;
+        row.removeEventListener('transitionend', onEnd);
+        finish();
+      });
+      row.addEventListener('animationend', function onFade() {
+        row.removeEventListener('animationend', onFade);
+        finish();
+      });
+    });
+  }
+
   /* 合法落点返回目标描述：
      - { type:'item', id, cross:false } 同列表换序；
      - { type:'item', id, cross:true } 跨列表任意条目行的前半/后半插入；
@@ -816,6 +921,9 @@
     const page = L.app.currentPage();
     const selection = L.app.state.selection;
     if (!page) return;
+    /* 仅拖拽成功落位时 pendingReorderAnim 置位；采集须在 innerHTML 重建前（旧节点即将销毁） */
+    const animMode = pendingReorderAnim;
+    if (animMode && !prefersReducedMotion()) captureLayerRowPositions();
     const rows = [];
     // 常驻「内容层」分组头行：与背景行对称的落点指示，空内容层时仍显示。
     const contentLayerSelected = selection.type === 'content-layer';
@@ -1018,6 +1126,11 @@
         if (target.type === 'layer') event.stopPropagation();
         const drag = layerDrag;
         clearLayerDragState();
+        /* 成功落位才置位动画标志（落回原位时下方移动方法计划为 null、顺序不变，FLIP delta≈0 自然不播放）。
+           跨层 = 落到对侧组头行（type 'layer'）或跨列表条目（target.cross）；记录被拖行 id 供目标列表淡入。 */
+        const isCross = target.type === 'layer' || target.cross === true;
+        pendingReorderAnim = isCross ? 'cross-layer' : 'same-list';
+        pendingReorderDragId = drag.id;
         if (target.type === 'layer') {
           if (drag.kind === 'element') {
             L.app.moveLayerToBackground(drag.id);
@@ -1041,6 +1154,12 @@
         }
       });
     });
+    /* 重建与事件绑定完成后播放重排动画；消费并清空标志，避免后续 renderAll 误触发 */
+    if (animMode) {
+      const mode = animMode;
+      pendingReorderAnim = null;
+      playFlipAnim(mode);
+    }
   };
 
   ui.updateSelectionLabel = function () {
