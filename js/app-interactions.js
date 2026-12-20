@@ -702,14 +702,18 @@
           const selectionId = state.selection.itemId || state.selection.imageId;
           const backgroundPriority = renderer.hitTestBackground(state.project, page, pt.x, pt.y);
           if (backgroundPriority && backgroundPriority.item.id === selectionId) {
-            if (backgroundPriority.item.kind === 'image') actions.ensureCustomBackgroundImage(backgroundPriority.item);
             surface.drag = {
               type: 'move-background',
               image: backgroundPriority.item,
               startClientX: event.clientX,
               startClientY: event.clientY,
               startX: backgroundPriority.item.x,
-              startY: backgroundPriority.item.y
+              startY: backgroundPriority.item.y,
+              // 点选与改数据分离：fit 固化与撤销压栈延后到确实移动时（见 onPointerMove）
+              pendingUndoLabel: backgroundPriority.item.kind === 'shape'
+                ? '移动背景图形'
+                : (backgroundPriority.item.kind === 'text' ? '移动背景文字' : '移动背景图片'),
+              pendingFixFit: backgroundPriority.item.kind === 'image' ? backgroundPriority.item : null
             };
             // 背景文字拖拽吸附：锚点取统一几何（文字高度实时推导）。
             // startBounds 供 applyMoveSnap 计算锚点（背景图形/图片不挂吸附,不影响原路径）。
@@ -718,9 +722,6 @@
               surface.drag.startBounds = bgBounds;
               attachBackgroundTextSnap(surface.drag, page, backgroundPriority.item, bgBounds);
             }
-            actions.pushUndo(backgroundPriority.item.kind === 'shape'
-              ? '移动背景图形'
-              : (backgroundPriority.item.kind === 'text' ? '移动背景文字' : '移动背景图片'));
             beginPointer(event);
             return;
           }
@@ -747,11 +748,12 @@
           return;
         }
     
-        if (actions.editingBackground()) {
+        /* 背景命中不再以「背景编辑状态」为前置：页面可编辑背景时，点击条目可见区域即选中并进入背景编辑。
+           仍在内容 hitTest 之后 → 内容命中优先；hitTestBackground 内部已有 canEditPageBackground 判断 → 覆盖页只读自动保留。 */
+        if (actions.canEditPageBackground(page)) {
           const backgroundHit = renderer.hitTestBackground(state.project, page, pt.x, pt.y);
           if (backgroundHit) {
             const item = backgroundHit.item;
-            if (item.kind === 'image') actions.ensureCustomBackgroundImage(item);
             state.selection = {
               type: 'backgroundItem',
               itemId: item.id
@@ -763,7 +765,12 @@
               startClientX: event.clientX,
               startClientY: event.clientY,
               startX: item.x,
-              startY: item.y
+              startY: item.y,
+              // 点选与改数据分离：fit 固化与撤销压栈延后到确实移动时（见 onPointerMove）
+              pendingUndoLabel: item.kind === 'shape'
+                ? '移动背景图形'
+                : (item.kind === 'text' ? '移动背景文字' : '移动背景图片'),
+              pendingFixFit: item.kind === 'image' ? item : null
             };
             // 背景文字拖拽吸附：锚点取统一几何（文字高度实时推导）。
             // startBounds 供 applyMoveSnap 计算锚点（背景图形/图片不挂吸附,不影响原路径）。
@@ -772,9 +779,6 @@
               surface.drag.startBounds = bgBounds;
               attachBackgroundTextSnap(surface.drag, page, item, bgBounds);
             }
-            actions.pushUndo(item.kind === 'shape'
-              ? '移动背景图形'
-              : (item.kind === 'text' ? '移动背景文字' : '移动背景图片'));
             beginPointer(event);
             return;
           }
@@ -882,6 +886,23 @@
     
         if (surface.drag.type === 'move-background') {
           const drag = surface.drag;
+          /* 点选与改数据分离：首次确实移动（屏幕像素 >6px，与 shape-draw 的 moved 判定一致）
+             才固化响应式 fit 并压入撤销栈；单纯点击选中不改数据、不压栈。 */
+          if (drag.pendingUndoLabel || drag.pendingFixFit) {
+            if (Math.hypot(event.clientX - drag.startClientX, event.clientY - drag.startClientY) > 6) {
+              if (drag.pendingFixFit) {
+                actions.ensureCustomBackgroundImage(drag.pendingFixFit);
+                drag.pendingFixFit = null;
+                // 响应式 fit 条目原先没有 x/y；固化后以烘焙出的坐标为拖拽起点，避免 undefined+dx=NaN
+                drag.startX = drag.image.x;
+                drag.startY = drag.image.y;
+              }
+              if (drag.pendingUndoLabel) {
+                actions.pushUndo(drag.pendingUndoLabel);
+                drag.pendingUndoLabel = null;
+              }
+            }
+          }
           let x = drag.startX + dx;
           let y = drag.startY + dy;
           // 背景文字拖拽吸附：与内容文字移动一致（Alt 临时禁用吸附）。
@@ -1245,8 +1266,14 @@
           state.project.margins[finished.side] = Math.round(state.project.margins[finished.side]);
         }
         if (finished.type === 'move-background' && finished.image) {
-          finished.image.x = Math.round(finished.image.x);
-          finished.image.y = Math.round(finished.image.y);
+          // 响应式 fit（cover/fill-*）条目合法地没有 x/y；仅当已存在数值坐标时才取整，
+          // 避免单纯点击把 Math.round(undefined)=NaN 写进数据（固化延后到确实移动时，见 onPointerMove）。
+          if (typeof finished.image.x === 'number' && Number.isFinite(finished.image.x)) {
+            finished.image.x = Math.round(finished.image.x);
+          }
+          if (typeof finished.image.y === 'number' && Number.isFinite(finished.image.y)) {
+            finished.image.y = Math.round(finished.image.y);
+          }
         }
         if (finished.type === 'rotate') {
           if (finished.background && finished.image) finished.image.rotation = Math.round(finished.image.rotation);
