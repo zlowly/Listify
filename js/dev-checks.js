@@ -413,14 +413,20 @@
       check('图层行身份标识与模型一致', issues.join('；') || 'ok', 'ok');
     }
 
-    /* 图层拖拽：所有图层行均无跨层按钮；内容行（含歌单分类区块）与背景条目行主控件可拖拽（无当前页时跳过） */
-    if (app && app.state && app.state.project && panel) {
+    /* 图层拖拽：所有图层行均无跨层按钮与行内换序按钮，属性面板背景图也无换序按钮；内容行（含歌单分类区块）与背景条目行主控件可拖拽（无当前页时跳过拖拽断言，按钮断言仍执行） */
+    if (app && app.state && app.state.project) {
       const page = app.currentPage();
       const issues = [];
+      if (panel.querySelector('[data-cross-move]')) {
+        issues.push('图层面板仍存在移入/移出按钮');
+      }
+      if (panel.querySelector('[data-layer-move]') || panel.querySelector('[data-bg-move]')) {
+        issues.push('图层面板仍存在行内上移/下移换序按钮');
+      }
+      if (document.getElementById('prop-bg-move-up') || document.getElementById('prop-bg-move-down')) {
+        issues.push('属性面板背景图仍存在上移/下移一层按钮');
+      }
       if (page) {
-        if (panel.querySelector('[data-cross-move]')) {
-          issues.push('图层面板仍存在移入/移出按钮');
-        }
         page.elements.forEach(function (element) {
           const row = panel.querySelector('[data-layer-id="' + element.id + '"]');
           if (!row) return;
@@ -438,7 +444,7 @@
           }
         });
       }
-      check('图层拖拽与跨层按钮移除一致', issues.join('；') || 'ok', 'ok');
+      check('图层拖拽与换序按钮移除一致', issues.join('；') || 'ok', 'ok');
     }
 
     const pass = checks.every(function (item) { return item.pass; });

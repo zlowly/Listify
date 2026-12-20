@@ -243,17 +243,6 @@
         deleteBackgroundItem(imageId);
       }
 
-      function moveBackgroundItem(itemId, delta) {
-        const page = currentEditablePage();
-        if (!page) return;
-        const list = items(page);
-        const plan = model.planStepMove(list, itemId, delta);
-        if (!plan) return;
-        actions.pushUndo('调整背景条目顺序');
-        model.moveItem(list, plan.from, plan.to);
-        ui.renderAll();
-      }
-
       function moveBackgroundItemTo(itemId, targetId, placement) {
         const page = currentEditablePage();
         if (!page) return false;
@@ -264,14 +253,6 @@
         model.moveItem(list, plan.from, plan.to);
         ui.renderAll();
         return true;
-      }
-
-      function moveBackgroundImage(imageId, delta) {
-        moveBackgroundItem(imageId, delta);
-      }
-
-      function moveBackgroundImageTo(imageId, targetId, placement) {
-        return moveBackgroundItemTo(imageId, targetId, placement);
       }
 
       function setBackgroundImageFit(imageId, fit) {
@@ -320,7 +301,7 @@
         clearPageBackground, replacePageBackground,
         pickBackgroundImage, handleBackgroundFile, pickBackgroundImageWhole, handleDroppedBackgroundFile,
         deleteBackgroundImage, deleteBackgroundItem,
-        moveBackgroundImage, moveBackgroundImageTo, moveBackgroundItem, moveBackgroundItemTo,
+        moveBackgroundItemTo,
         setBackgroundImageFit, restoreBackgroundImageFit, setBackgroundImageValue
       };
     }

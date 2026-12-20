@@ -628,18 +628,6 @@ const viewport = {
     });
   }
 
-  function moveLayer(index, delta) {
-    const page = currentPage();
-    if (!page) return;
-    const target = index + delta;
-    if (index < 0 || index >= page.elements.length || target < 0 || target >= page.elements.length) return;
-    const element = page.elements[index];
-    pushUndo('调整图层顺序');
-    page.elements.splice(index, 1);
-    page.elements.splice(target, 0, element);
-    ui.renderAll();
-  }
-
   function moveLayerTo(id, targetId, placement) {
     const page = currentPage();
     if (!page) return false;
@@ -1592,7 +1580,6 @@ const viewport = {
     toggleShapeTool: toggleShapeTool,
     startShapeTool: startShapeTool,
     exitShapeTool: exitShapeTool,
-    moveLayer: moveLayer,
     deleteSelection: deleteSelection,
     addPageDialog: addPageDialog,
     deleteCurrentPage: deleteCurrentPage,
@@ -1702,9 +1689,6 @@ const viewport = {
     applyPreset: ctx.presets.applyPreset,
     deleteBackgroundImage: ctx.backgrounds.deleteBackgroundImage,
     deleteBackgroundItem: ctx.backgrounds.deleteBackgroundItem,
-    moveBackgroundImage: ctx.backgrounds.moveBackgroundImage,
-    moveBackgroundImageTo: ctx.backgrounds.moveBackgroundImageTo,
-    moveBackgroundItem: ctx.backgrounds.moveBackgroundItem,
     moveBackgroundItemTo: ctx.backgrounds.moveBackgroundItemTo,
     setBackgroundImageFit: ctx.backgrounds.setBackgroundImageFit,
     restoreBackgroundImageFit: ctx.backgrounds.restoreBackgroundImageFit,
@@ -1721,7 +1705,6 @@ const viewport = {
     saveProject: ctx.importExport.exportProject,
     openLoadProject: ctx.importExport.openImportProject,
     handleLoadFile: ctx.importExport.handleImportProject,
-    moveLayer: moveLayer,
     moveLayerTo: moveLayerTo,
     moveLayerToBackground: moveLayerToBackground,
     moveBackgroundItemToContent: moveBackgroundItemToContent,

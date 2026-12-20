@@ -1301,19 +1301,6 @@
     return placement === 'before' ? targetModelIndex + 1 : targetModelIndex;
   }
 
-  // 步进移动计划：id 在模型数组中移动 delta 位（+1 更靠顶层，-1 更靠底层）。
-  // 越界或非法返回 null。
-  function planStepMove(list, id, delta) {
-    if (!Array.isArray(list)) return null;
-    const step = Number(delta);
-    if (!Number.isInteger(step) || step === 0) return null;
-    const from = list.findIndex(function (item) { return item && item.id === id; });
-    if (from < 0) return null;
-    const to = from + step;
-    if (to < 0 || to >= list.length) return null;
-    return { from: from, to: to };
-  }
-
   // 按模型下标移动元素并就地修改 list；from===to 或下标越界返回 false。
   function moveItem(list, from, to) {
     if (!Array.isArray(list)) return false;
@@ -1497,7 +1484,6 @@
     displayOrder: displayOrder,
     planDisplayMove: planDisplayMove,
     planDisplayInsert: planDisplayInsert,
-    planStepMove: planStepMove,
     moveItem: moveItem,
     ensureAssetMeta: ensureAssetMeta,
     pageIndexOf: pageIndexOf,

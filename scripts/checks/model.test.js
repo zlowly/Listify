@@ -414,10 +414,7 @@ test('图层顺序：落回原位返回 null 且不压栈（计划为 null）', 
 test('图层顺序：单元素与空列表一律返回 null', function () {
   const single = [{ id: 'only' }];
   assert.equal(model.planDisplayMove(single, 'only', 'only', 'before'), null);
-  assert.equal(model.planStepMove(single, 'only', 1), null);
-  assert.equal(model.planStepMove(single, 'only', -1), null);
   assert.equal(model.planDisplayMove([], 'a', 'b', 'before'), null);
-  assert.equal(model.planStepMove([], 'a', 1), null);
   assert.equal(model.moveItem([], 0, 0), false);
 });
 
@@ -462,23 +459,6 @@ test('图层顺序：planDisplayInsert 空列表、缺失目标与非法参数�
   assert.equal(model.planDisplayInsert(list, 'a'), null);
   assert.equal(model.planDisplayInsert(list, '', 'before'), null);
   assert.deepEqual(plain(list), snapshot);
-});
-
-test('图层顺序：planStepMove 步进与越界', function () {
-  const list = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
-  // +1 更靠顶层
-  assert.deepEqual(plain(model.planStepMove(list, 'a', 1)), { from: 0, to: 1 });
-  assert.deepEqual(plain(model.planStepMove(list, 'b', 1)), { from: 1, to: 2 });
-  assert.deepEqual(plain(model.planStepMove(list, 'c', -1)), { from: 2, to: 1 });
-  // 越界
-  assert.equal(model.planStepMove(list, 'a', -1), null);
-  assert.equal(model.planStepMove(list, 'c', 1), null);
-  // 非法步长与不存在的 id
-  assert.equal(model.planStepMove(list, 'a', 0), null);
-  assert.equal(model.planStepMove(list, 'a', 1.5), null);
-  assert.equal(model.planStepMove(list, 'a', NaN), null);
-  assert.equal(model.planStepMove(list, 'zzz', 1), null);
-  assert.deepEqual(ids(list), ['a', 'b', 'c']);
 });
 
 test('图层顺序：moveItem 越界/相同下标返回 false，成功移动后顺序正确', function () {

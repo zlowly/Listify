@@ -831,7 +831,6 @@
     const imageNumbers = elementImageNumbers(page.elements);
     const elements = page.elements.slice().reverse();
     elements.forEach(function (element, reverseIndex) {
-      const realIndex = page.elements.length - 1 - reverseIndex;
       const selected = selection.type === 'element' && selection.id === element.id;
       const imageNumber = imageNumbers.get(element.id) || 0;
       let icon = '▤';
@@ -868,13 +867,7 @@
           esc(label + '，' + sub + '，拖动可调整层级') + '">' +
         '<span class="layer-icon" aria-hidden="true">' + icon + '</span>' +
         '<span class="layer-name">' + esc(label) + '<span class="layer-sub"> ' + esc(sub) + '</span></span>' +
-        '</button>' +
-        '<span class="row-actions">' +
-        '<button class="icon-btn" type="button" data-layer-move="' + realIndex + ':-1" title="下移一层" aria-label="下移一层"' +
-        (realIndex === 0 ? ' disabled' : '') + '>↓</button>' +
-        '<button class="icon-btn" type="button" data-layer-move="' + realIndex + ':1" title="上移一层" aria-label="上移一层"' +
-        (realIndex === page.elements.length - 1 ? ' disabled' : '') + '>↑</button>' +
-        '</span></div>');
+        '</button></div>');
     });
     const source = model.findGlobalBackgroundPage(project);
     if (model.isBackgroundCovered(project, page) && source) {
@@ -911,7 +904,6 @@
         '</div>');
       const reversed = items.slice().reverse();
       reversed.forEach(function (item, reverseIndex) {
-        const realIndex = items.length - 1 - reverseIndex;
         const itemSelected = (selection.type === 'backgroundItem' && selection.itemId === item.id) ||
           (selection.type === 'backgroundImage' && selection.imageId === item.id);
         const isShape = item.kind === 'shape';
@@ -942,13 +934,7 @@
           '<span class="layer-icon" aria-hidden="true">' + icon + '</span>' +
           '<span class="layer-name">' + esc(label) +
             '<span class="layer-sub"> ' + esc(sub) + '</span></span>' +
-          '</button>' +
-          '<span class="row-actions">' +
-          '<button class="icon-btn" type="button" data-bg-move="' + esc(item.id) + ':-1" title="下移一层" aria-label="下移一层"' +
-          (realIndex === 0 ? ' disabled' : '') + '>↓</button>' +
-          '<button class="icon-btn" type="button" data-bg-move="' + esc(item.id) + ':1" title="上移一层" aria-label="上移一层"' +
-          (realIndex === items.length - 1 ? ' disabled' : '') + '>↑</button>' +
-          '</span></div>');
+          '</button></div>');
       });
     }
     ui.els.layerPanel.innerHTML = rows.join('');
@@ -1053,20 +1039,6 @@
         } else {
           L.app.moveBackgroundItemTo(drag.id, target.id, placement);
         }
-      });
-    });
-    ui.els.layerPanel.querySelectorAll('[data-layer-move]').forEach(function (button) {
-      button.addEventListener('click', function (event) {
-        event.stopPropagation();
-        const parts = button.getAttribute('data-layer-move').split(':');
-        L.app.moveLayer(Number(parts[0]), Number(parts[1]));
-      });
-    });
-    ui.els.layerPanel.querySelectorAll('[data-bg-move]').forEach(function (button) {
-      button.addEventListener('click', function (event) {
-        event.stopPropagation();
-        const parts = button.getAttribute('data-bg-move').split(':');
-        L.app.moveBackgroundItem(parts[0], Number(parts[1]));
       });
     });
   };

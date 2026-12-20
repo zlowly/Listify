@@ -537,8 +537,6 @@
         { right: advancedToggle(model.hasImageEffects(image), model.hasCrop(image)) }) +
       propGroup('actions', '',
         '<div class="inline-actions">' +
-          '<button id="prop-bg-move-up" class="btn btn-sm"' + (index >= items.length - 1 ? ' disabled' : '') + '>上移一层</button>' +
-          '<button id="prop-bg-move-down" class="btn btn-sm"' + (index <= 0 ? ' disabled' : '') + '>下移一层</button>' +
           '<button id="prop-bg-replace" class="btn btn-sm">替换图片</button>' +
           '<button id="prop-bg-image-delete" class="btn btn-sm btn-danger">删除图片</button>' +
         '</div>', { plain: true });
@@ -584,8 +582,6 @@
         function () { L.app.resetBackgroundImageCrop(image.id); });
     }
     bind('prop-bg-restore', 'click', function () { L.app.restoreBackgroundImageFit(image.id); });
-    bind('prop-bg-move-up', 'click', function () { L.app.moveBackgroundItem(image.id, 1); });
-    bind('prop-bg-move-down', 'click', function () { L.app.moveBackgroundItem(image.id, -1); });
     bind('prop-bg-replace', 'click', function () { openPresetPicker('replace', { imageId: image.id }); });
     bind('prop-bg-image-delete', 'click', function () { L.app.deleteBackgroundItem(image.id); });
   }
