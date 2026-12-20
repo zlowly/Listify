@@ -86,7 +86,7 @@ node --test scripts/checks/*.test.js
 ```
 
 - `loader.js`：沙箱与 canvas 桩；`measureText = virtualWidth(text) * fontSize * 0.6`。
-  脚本清单从 `index.html` 实读（含 `js/shape.js`），跳过 `ui.js`、`fontpicker.js`、`clipboard-image.js`、
+  脚本清单从 `index.html` 实读（含 `js/snap.js`、`js/shape.js`），跳过 `ui.js`、`fontpicker.js`、`clipboard-image.js`、
   `presets.js`、`app.js`（依赖真实 DOM、剪贴板/字体枚举或启动即 `init()`）。
 - `model.test.js`：文本虚拟宽度（ASCII/CJK/全角/emoji）、排序稳定性、字体栈规整、
   边距归一化、深拷贝。
@@ -94,6 +94,12 @@ node --test scripts/checks/*.test.js
 - `import.test.js`：替换/追加计划、同名并集、跳过定位、新分类保留与分类块增删。
 - `layout.test.js`：列宽分配、列优先/行优先填充、动态行数、满页续表、空表占位。
   期望值就是当前实现的基线；改行为时先确认意图，再同步更新断言。
+- `render.test.js`：`hueFilter` 色相换算、`backgroundItemBounds` 背景条目几何（背景文字高度由文字布局实时推导、忽略持久化 height、图形/图片沿用各自几何）、`hitTestBackground` 背景文字按实时高度命中。
+- `snap.test.js`：吸附纯几何——屏幕像素阈值换算、阈值内就近选择、页面>块>表格>分隔线优先级、同坐标去重、hold/release 防抖、isValid 过滤、宽度转换分支、列分隔线联动改宽。
+- `cross-layer.test.js`：内容⇄背景跨层转换——`none` 矩形与固定矩形互转往返一致、响应式 fit 固化为内容图片、图形与文字字段直拷、歌单分类区块双向拒绝、被覆盖页双向拦截。
+- `insert-target.test.js`：插入落点解析——无选中默认落内容层、内容/背景行与组头行的落点、被覆盖页禁用提示、分类块契约（只写 `page.elements`）。
+- `svg-size.test.js`：SVG 内在尺寸——viewBox 与显式宽高优先级、绝对单位按 96dpi 换算、百分比回退、单边尺寸比例推导、无尺寸信息返回 null、`setImageSize`/`imageSize` 空值处理。
+- `draft-encoding.test.js`：草稿资产编码——`stripDataUrlPrefix` 剥前缀/原样返回/非法输入、剥前缀后可解码回原始字节、模拟草稿恢复交接给 `buildProject` 的数据可解码。
 - `io.test.js`：项目结构序列化往返、v5 图形字段（含内角）、v4→v5 背景 `images`→`items` 迁移、`validateProject` 的错误分类、草稿信封不含 base64。
 - `shape.test.js`：方形/平行四边形内角与偏移、正负圆角上限、`clampShape`、轮廓闭合与命中（平行四边形空白角、圆角外侧、内凹缺口）。
 - `zip.test.js`：本地文件头、中央目录、CRC32、空目录与多文件条目；本机有 `unzip`
